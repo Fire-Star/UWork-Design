@@ -498,7 +498,7 @@
   /* ------------------------------ 页面通用组件 ------------------------------ */
   function pageHead(kicker, title, desc, actions) {
     return '<div class="page-head">' +
-      '<div><div class="page-kicker">' + esc(kicker) + '</div><h1>' + esc(title) + '</h1><p>' + esc(desc) + '</p></div>' +
+      '<div><div class="page-kicker">' + esc(kicker) + '</div><h1>' + esc(title) + '</h1>' + (desc ? '<p>' + esc(desc) + '</p>' : '') + '</div>' +
       '<div class="page-actions">' + (actions || '') + '</div>' +
     '</div>';
   }
@@ -726,7 +726,7 @@
     };
     walk(null, 0);
     root.innerHTML =
-      pageHead('TEMPLATE', '文档模板', '按目录层级维护标准 Word / Excel 模板。上传时可设置文件密级（不低于所属目录密级），可见范围仍继承目录，保存后自动同步到客户端。',
+      pageHead('TEMPLATE', '文档模板', '',
         '<button type="button" class="btn" data-action="new-tpl-folder">' + icon('folder-plus') + '新建目录</button>' +
         '<button type="button" class="btn btn-primary" data-action="upload-template">' + icon('upload') + '上传模板</button>') +
       '<div class="split-layout">' +
@@ -855,9 +855,10 @@
     state.uploadFile = null;
     const isTemplate = mode === 'template';
     $('#upload-title').textContent = isTemplate ? '上传文档模板' : '上传知识库资料';
-    $('#upload-sub').textContent = isTemplate
-      ? '拖入 Word 或 Excel 模板，文件密级不低于所属目录密级，可见范围继承目录，确认后同步到客户端。'
-      : '拖入 PDF、Office、文本或图片文件，文件密级不低于知识库密级，上传后可在知识库中查看与治理。';
+    /* 标题下的说明、密级说明与底部提示均不展示，仅保留表单本身 */
+    const subEl = $('#upload-sub');
+    subEl.textContent = '';
+    subEl.hidden = true;
     $('#upload-accept-text').textContent = isTemplate
       ? '支持 .doc / .docx / .xls / .xlsx，单个文件不超过 200 MB'
       : '支持 PDF、Word、Excel、PPT、TXT、MD、PNG、JPG，单个文件不超过 200 MB';
@@ -868,23 +869,21 @@
     $('#upload-file-name').hidden = true;
     $('#upload-error').hidden = true;
     const folderSelect = $('#upload-folder');
+    $('#upload-note').hidden = true;
+    $('#upload-hint').hidden = true;
+    $('#upload-hint').textContent = '';
     if (isTemplate) {
       $('#upload-folder-label').textContent = '所属目录';
-      $('#upload-hint').textContent = '上传后同步至客户端文档模板库';
       folderSelect.innerHTML = '<option value="tf0">未分类</option>' + folderOptionsHtml(DB.templateFolders.filter((folder) => folder.id !== 'tf0'), ctx.folder || '', null, 0);
       /* 文件密级位于所属目录之后，只能选目录密级及以上的级别 */
       $('#upload-level-field').hidden = false;
       $('#upload-level').innerHTML = fileLevelOptions(ctx.level || '', Store.tplFolderMinLevel(ctx.folder || 'tf0'));
-      updateTemplateUploadNote();
     } else {
       const kb = DB.knowledgeBases.find((item) => item.id === ctx.kbId);
       $('#upload-folder-label').textContent = '所属目录';
-      $('#upload-hint').textContent = '上传后可在右侧文档列表查看';
       folderSelect.innerHTML = '<option value="">根目录</option>' + folderOptionsHtml(kb ? kb.folders : [], ctx.folder || (state.kbFolder !== 'all' ? state.kbFolder : ''), null, 0);
       $('#upload-level-field').hidden = false;
       $('#upload-level').innerHTML = fileLevelOptions(ctx.level || '', kb ? kb.level : 'L2');
-      $('#upload-note').innerHTML = icon('shield') + '资料密级可选知识库密级（<b>' +
-        levelInfo(kb ? kb.level : 'L2').name + '级</b>）及以上的级别，可按资料涉密程度上调。';
     }
     if (ctx.folder) folderSelect.value = ctx.folder;
     openDialog($('#upload-dialog'));
@@ -900,17 +899,14 @@
     ).join('');
   }
 
-  /* 上传模板时提示：文件密级不低于所选目录密级，可见范围继承目录 */
-  function updateTemplateUploadNote() {
+  /* 上传模板时切换目录：文件密级只能从该目录（含上级）密级起选 */
+  function refreshTemplateLevelOptions() {
     if (state.uploadMode !== 'template') return;
     const select = $('#upload-folder');
-    const folderId = select ? select.value : 'tf0';
-    const folder = DB.templateFolders.find((item) => item.id === folderId);
-    const note = $('#upload-note');
-    if (!note) return;
-    const min = levelInfo(Store.tplFolderMinLevel(folderId));
-    const label = (folder ? min.name + '级 · ' + Store.kbScopeLabel(folder) : min.name + '级 · 全公司');
-    note.innerHTML = icon('shield') + '文件密级不低于所属目录密级（<b>' + esc(label) + '</b>），可按模板涉密程度上调；可见范围仍继承目录。';
+    const levelSelect = $('#upload-level');
+    if (!select || !levelSelect) return;
+    const min = Store.tplFolderMinLevel(select.value || 'tf0');
+    levelSelect.innerHTML = fileLevelOptions(levelSelect.value, min);
   }
 
   function setUploadFile(file) {
@@ -1199,6 +1195,7 @@
     }
     const value = values && values[field.name] !== undefined ? values[field.name] : (field.value !== undefined ? field.value : '');
     const wide = field.wide ? ' wide' : '';
+    const extra = field.advanced ? ' is-advanced' : '';
     let control = '';
     if (field.type === 'select') {
       const options = (field.options || []).map((option) => {
@@ -1212,7 +1209,7 @@
     } else {
       control = '<span class="input-wrap"><input name="' + field.name + '" type="' + (field.type || 'text') + '" value="' + esc(value) + '" placeholder="' + esc(field.placeholder || '') + '"></span>';
     }
-    return '<label class="field' + wide + '"><span>' + esc(field.label) + (field.required ? ' <i>*</i>' : '') + '</span>' +
+    return '<label class="field' + wide + extra + '"><span>' + esc(field.label) + (field.required ? ' <i>*</i>' : '') + '</span>' +
       control + (field.help ? '<span class="muted" style="font-size:9.5px">' + esc(field.help) + '</span>' : '') +
     '</label>';
   }
@@ -1227,6 +1224,7 @@
     $('#form-error').hidden = true;
     mountOrgFields(options.fields);
     openDialog($('#form-dialog'));
+    if (typeof options.afterRender === 'function') options.afterRender($('#form-fields'), options);
     const first = $('#form-fields input:not([type="file"]):not([type="hidden"]), #form-fields textarea, #form-fields select');
     if (first) setTimeout(() => first.focus(), 60);
   }
@@ -1324,18 +1322,19 @@
     /* ============================== 模型管理 ============================== */
   const MODEL_TYPES = ['文本', '向量', '重排', '语音', '图片'];
   const MODEL_CAPS = ['工具', '推理', '结构化输出', '流式输出'];
-  const MODEL_MODALITIES = ['视觉', '音频', '视频'];
-  const TOKEN_PRESETS = [32000, 64000, 128000, 200000];
+  const MODEL_MODALITIES = ['文本', '图像', '音频', '视频'];
+  const CONTEXT_PRESETS = [128000, 200000, 256000, 512000, 1000000];
+  const OUTPUT_PRESETS = [16000, 32000, 64000];
   /* 模拟从 OpenAI 兼容端点拉取到的远端模型清单 */
   const REMOTE_CATALOG = [
-    { modelId: 'gpt-4o', name: 'GPT-4o', type: '文本', capabilities: ['工具', '推理', '结构化输出', '流式输出'], modalities: ['视觉'], contextWindow: 128000, maxOutput: 16384 },
-    { modelId: 'gpt-4o-mini', name: 'GPT-4o mini', type: '文本', capabilities: ['工具', '结构化输出', '流式输出'], modalities: ['视觉'], contextWindow: 128000, maxOutput: 16384 },
-    { modelId: 'gpt-4.1', name: 'GPT-4.1', type: '文本', capabilities: ['工具', '推理', '结构化输出', '流式输出'], modalities: ['视觉'], contextWindow: 1000000, maxOutput: 32768 },
-    { modelId: 'gpt-4.1-mini', name: 'GPT-4.1 mini', type: '文本', capabilities: ['工具', '结构化输出'], modalities: ['视觉'], contextWindow: 1000000, maxOutput: 32768 },
-    { modelId: 'o3-mini', name: 'o3-mini', type: '文本', capabilities: ['推理', '流式输出'], modalities: [], contextWindow: 200000, maxOutput: 100000 },
-    { modelId: 'text-embedding-3-large', name: 'text-embedding-3-large', type: '向量', capabilities: [], modalities: [], contextWindow: 8191, maxOutput: 0 },
-    { modelId: 'text-embedding-3-small', name: 'text-embedding-3-small', type: '向量', capabilities: [], modalities: [], contextWindow: 8191, maxOutput: 0 },
-    { modelId: 'whisper-1', name: 'Whisper', type: '语音', capabilities: [], modalities: ['音频'], contextWindow: 16000, maxOutput: 0 }
+    { modelId: 'gpt-4o', name: 'GPT-4o', type: '文本', capabilities: ['工具', '推理', '结构化输出', '流式输出'], modalities: ['文本', '图像'], contextWindow: 128000, maxOutput: 16384 },
+    { modelId: 'gpt-4o-mini', name: 'GPT-4o mini', type: '文本', capabilities: ['工具', '结构化输出', '流式输出'], modalities: ['文本', '图像'], contextWindow: 128000, maxOutput: 16384 },
+    { modelId: 'gpt-4.1', name: 'GPT-4.1', type: '文本', capabilities: ['工具', '推理', '结构化输出', '流式输出'], modalities: ['文本', '图像'], contextWindow: 1000000, maxOutput: 32768 },
+    { modelId: 'gpt-4.1-mini', name: 'GPT-4.1 mini', type: '文本', capabilities: ['工具', '结构化输出'], modalities: ['文本', '图像'], contextWindow: 1000000, maxOutput: 32768 },
+    { modelId: 'o3-mini', name: 'o3-mini', type: '文本', capabilities: ['推理', '流式输出'], modalities: ['文本'], contextWindow: 200000, maxOutput: 100000 },
+    { modelId: 'text-embedding-3-large', name: 'text-embedding-3-large', type: '向量', capabilities: [], modalities: ['文本'], contextWindow: 8191, maxOutput: 0 },
+    { modelId: 'text-embedding-3-small', name: 'text-embedding-3-small', type: '向量', capabilities: [], modalities: ['文本'], contextWindow: 8191, maxOutput: 0 },
+    { modelId: 'whisper-1', name: 'Whisper', type: '语音', capabilities: [], modalities: ['文本', '音频'], contextWindow: 16000, maxOutput: 0 }
   ];
 
   function providers() {
@@ -1375,21 +1374,28 @@
 
   /* ------------------------------ 供应商列表 ------------------------------ */
   function providerNavHtml(current) {
+    const list = providers();
     return '<aside class="provider-nav">' +
-      '<div class="provider-nav-head"><b>供应商</b><span>' + providers().length + '</span></div>' +
+      '<div class="provider-nav-head"><b>供应商</b><span>' + list.length + '</span></div>' +
       '<div class="provider-nav-list">' +
-        providers().map((provider) =>
+        (list.length ? list.map((provider) =>
           '<button type="button" class="provider-item' + (current && current.id === provider.id ? ' is-active' : '') + '" data-action="select-provider" data-id="' + provider.id + '">' +
-            providerStatusDot(provider) +
             '<span class="provider-item-copy"><b>' + esc(provider.name) + '</b><small>' + providerModels(provider.id).length + ' 个模型</small></span>' +
+            providerStatusDot(provider) +
           '</button>'
-        ).join('') +
+        ).join('') : '<p class="provider-nav-empty">暂无供应商</p>') +
       '</div>' +
     '</aside>';
   }
 
   function providerDetailHtml(provider) {
-    if (!provider) return '';
+    if (!provider) {
+      return '<section class="provider-panel"><div class="empty-state">' +
+        '<span class="empty-ico">' + icon('plug') + '</span>' +
+        '<h3>还没有模型供应商</h3>' +
+        '<p>当前仅支持 OpenAI 兼容端点，点击右上角「添加供应商」接入后即可同步模型。</p>' +
+      '</div></section>';
+    }
     const models = providerModels(provider.id);
     const revealed = state.providerReveal === provider.id;
     const key = '<div class="provider-meta-box provider-key-box">' +
@@ -1398,6 +1404,7 @@
         '<span class="pm-actions">' +
           '<button type="button" class="icon-action" data-action="reveal-provider-key" data-id="' + provider.id + '" title="' + (revealed ? '隐藏密钥' : '显示密钥') + '">' + icon(revealed ? 'eye-off' : 'eye') + '</button>' +
           '<button type="button" class="icon-action" data-action="copy-provider-key" data-id="' + provider.id + '" title="复制密钥">' + icon('copy') + '</button>' +
+          '<button type="button" class="icon-action" data-action="edit-provider" data-id="' + provider.id + '" title="编辑供应商">' + icon('edit') + '</button>' +
         '</span>' +
       '</div>' +
     '</div>';
@@ -1412,8 +1419,7 @@
         '<div class="provider-btns">' +
           '<button type="button" class="btn btn-primary btn-sm" data-action="open-sync" data-id="' + provider.id + '">' + icon('refresh') + '同步模型</button>' +
           '<button type="button" class="btn btn-sm" data-action="add-provider-model" data-id="' + provider.id + '">' + icon('plus') + '添加模型</button>' +
-          '<button type="button" class="icon-action" data-action="edit-provider" data-id="' + provider.id + '" title="编辑供应商">' + icon('edit') + '</button>' +
-          '<button type="button" class="icon-action" data-action="toggle-provider" data-id="' + provider.id + '" title="' + (provider.status === '启用' ? '停用' : '启用') + '">' + icon(provider.status === '启用' ? 'minus' : 'check') + '</button>' +
+          '<button type="button" class="btn btn-sm" data-action="toggle-provider" data-id="' + provider.id + '">' + (provider.status === '启用' ? '停用' : '启用') + '</button>' +
           '<button type="button" class="icon-action is-danger" data-action="delete-provider" data-id="' + provider.id + '" title="删除供应商">' + icon('trash') + '</button>' +
         '</div>' +
       '</div>' +
@@ -1460,29 +1466,44 @@
     root.innerHTML =
       pageHead('MODEL PROVIDER', '模型供应商', '接入 OpenAI 兼容端点，同步供应商模型后在「模型列表」中设置密级并发布给客户端。',
         '<button type="button" class="btn btn-primary" data-action="new-provider">' + icon('plus') + '添加供应商</button>') +
-      (list.length ?
-        '<div class="provider-layout">' + providerNavHtml(current) + providerDetailHtml(current) + '</div>' :
-        '<section class="card"><div class="empty-state">' +
-          '<span class="empty-ico">' + icon('plug') + '</span>' +
-          '<h3>还没有模型供应商</h3>' +
-          '<p>当前仅支持 OpenAI 兼容端点，添加供应商后即可同步其模型。</p>' +
-          '<button type="button" class="btn btn-primary" style="margin-top:12px" data-action="new-provider">' + icon('plus') + '添加供应商</button>' +
-        '</div></section>');
+      '<div class="provider-layout">' + providerNavHtml(current) + providerDetailHtml(current) + '</div>';
   }
 
   function openProviderForm(id) {
     const provider = id ? providerOf(id) : null;
+    const advanced = !!(provider && (provider.timeout || provider.retries || provider.headerJson || provider.desc));
     openForm({
       title: provider ? '编辑供应商' : '添加供应商',
       sub: '当前仅支持 OpenAI 兼容端点，请求地址为「Base URL + /chat/completions」。',
       submitText: provider ? '保存修改' : '确认添加',
       fields: [
         { name: 'name', label: '供应商名称', required: true, wide: true, placeholder: '例如：内部大模型网关' },
-        { name: 'baseUrl', label: 'Base URL', required: true, wide: true, placeholder: 'https://api.example.com/v1', help: '填写到 /v1 即可，系统自动补全 /chat/completions' },
-        { name: 'apiKey', label: 'API 密钥', required: !provider, wide: true, placeholder: 'sk-...', help: '密钥仅保存在平台侧，客户端不可见' },
-        { name: 'desc', label: '说明', type: 'textarea', rows: 2, wide: true, placeholder: '选填，用于标注该供应商的用途' }
+        { name: 'apiKey', label: 'API 密钥', required: !provider, wide: true, placeholder: '输入 API 密钥', help: '密钥仅保存在平台侧，客户端不可见' },
+        { name: 'baseUrl', label: 'Base URL', required: true, wide: true, placeholder: 'https://api.example.com/v1', help: '填写 API 地址后会显示实际请求路径' },
+        { name: 'timeout', label: '请求超时（秒）', advanced: true, placeholder: '默认 60', wide: false },
+        { name: 'retries', label: '失败重试次数', advanced: true, placeholder: '默认 2', wide: false },
+        { name: 'headerJson', label: '自定义请求头', advanced: true, wide: true, placeholder: '{"X-Tenant": "uwork"}', help: 'JSON 格式，选填' },
+        { name: 'desc', label: '备注', advanced: true, type: 'textarea', rows: 2, wide: true, placeholder: '选填，用于标注该供应商的用途' }
       ],
-      values: provider || { name: '', baseUrl: '', apiKey: '', desc: '' },
+      values: provider || { name: '', baseUrl: '', apiKey: '', timeout: '', retries: '', headerJson: '', desc: '' },
+      afterRender: function (container) {
+        mountMoreSettings(container, advanced);
+        const baseInput = container.querySelector('[name="baseUrl"]');
+        const field = baseInput ? baseInput.closest('.field') : null;
+        if (!baseInput || !field) return;
+        const hint = document.createElement('span');
+        hint.className = 'path-hint muted';
+        hint.style.fontSize = '9.5px';
+        const paint = () => {
+          const value = baseInput.value.trim().replace(/\/+$/, '');
+          hint.textContent = value ? '实际请求路径：' + value + '/chat/completions' : '填写 API 地址后会显示实际请求路径';
+        };
+        baseInput.addEventListener('input', paint);
+        paint();
+        const help = field.querySelector('span.muted');
+        if (help) help.remove();
+        field.appendChild(hint);
+      },
       onSubmit: function (values) {
         const baseUrl = String(values.baseUrl || '').trim().replace(/\/+$/, '');
         if (!values.name.trim()) return false;
@@ -1490,6 +1511,9 @@
           provider.name = values.name.trim();
           provider.baseUrl = baseUrl;
           if (values.apiKey) provider.apiKey = values.apiKey.trim();
+          provider.timeout = values.timeout || '';
+          provider.retries = values.retries || '';
+          provider.headerJson = values.headerJson || '';
           provider.desc = values.desc || '';
         } else {
           const created = {
@@ -1497,6 +1521,9 @@
             name: values.name.trim(),
             baseUrl: baseUrl,
             apiKey: String(values.apiKey || '').trim(),
+            timeout: values.timeout || '',
+            retries: values.retries || '',
+            headerJson: values.headerJson || '',
             desc: values.desc || '',
             status: '启用',
             syncedAt: '',
@@ -1513,6 +1540,32 @@
         return true;
       }
     });
+  }
+
+  /* 供应商表单「更多设置」：把高级字段折叠到同一弹窗内（对应图 3） */
+  function mountMoreSettings(container, expanded) {
+    const advanced = Array.from(container.querySelectorAll('.field.is-advanced'));
+    if (!advanced.length) return;
+    const panel = document.createElement('div');
+    panel.className = 'more-panel';
+    panel.hidden = !expanded;
+    advanced[0].parentNode.insertBefore(panel, advanced[0]);
+    advanced.forEach((node) => panel.appendChild(node));
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'more-toggle' + (expanded ? ' is-open' : '');
+    toggle.dataset.action = 'toggle-more-settings';
+    toggle.innerHTML = icon('chevron-down') + '<span>' + (expanded ? '收起设置' : '更多设置') + '</span>';
+    panel.parentNode.insertBefore(toggle, panel);
+  }
+
+  function toggleMoreSettings(btn) {
+    const panel = btn.nextElementSibling;
+    if (!panel || !panel.classList.contains('more-panel')) return;
+    panel.hidden = !panel.hidden;
+    btn.classList.toggle('is-open', !panel.hidden);
+    const label = btn.querySelector('span');
+    if (label) label.textContent = panel.hidden ? '更多设置' : '收起设置';
   }
 
   function toggleProvider(id) {
@@ -1621,7 +1674,7 @@
       return '<label class="sync-row">' +
         '<input type="checkbox" data-catalog-id="' + esc(item.modelId) + '"' + (checked ? ' checked' : '') + '>' +
         '<span class="sync-row-main"><b>' + esc(item.name) + '</b><small>' + esc(item.modelId) + '</small></span>' +
-        '<span class="sync-row-meta">' + modelTypeTag(item.type) + '<span class="mini-tag">' + tokenLabel(item.contextWindow) + '</span></span>' +
+        '<span class="sync-row-meta">' + modelTypeTag(item.type) + (item.modalities || []).map((mod) => '<span class="mini-tag">' + esc(mod) + '</span>').join('') + '<span class="mini-tag">' + tokenLabel(item.contextWindow) + '</span></span>' +
       '</label>';
     }).join('');
   }
@@ -1647,7 +1700,10 @@
       '</div>' +
       '<div class="sync-bar">' +
         '<label class="sync-all"><input type="checkbox" id="sync-all"' + (allChecked ? ' checked' : '') + '>全选当前 ' + candidates.length + ' 个模型</label>' +
-        '<span class="muted">已选 <b>' + selected + '</b> 个</span>' +
+        '<span class="sync-bar-right">' +
+          '<span class="muted">已选 <b>' + selected + '</b> 个</span>' +
+          '<button type="button" class="link-action" data-action="sync-add-all"' + (state.syncLoading || !candidates.length ? ' disabled' : '') + '>添加全部模型</button>' +
+        '</span>' +
       '</div>' +
       '<div class="sync-list">' + syncRowsHtml(provider) + '</div>';
     const foot = $('#drawer-foot');
@@ -1655,7 +1711,7 @@
       '<span class="form-hint">同步仅拉取模型清单，密级在「模型列表」发布时设置</span>' +
       '<div class="foot-actions">' +
         '<button type="button" class="btn" data-action="close-drawer">取消</button>' +
-        '<button type="button" class="btn btn-primary" data-action="run-sync"' + (state.syncLoading || !selected ? ' disabled' : '') + '>同步 ' + (selected || 0) + ' 个模型</button>' +
+        '<button type="button" class="btn btn-primary" data-action="run-sync"' + (state.syncLoading || !selected ? ' disabled' : '') + '>添加 ' + (selected || 0) + ' 个模型</button>' +
       '</div>';
   }
 
@@ -1741,7 +1797,7 @@
         modelId: existing.modelId || existing.id,
         type: existing.type || '文本',
         capabilities: (existing.capabilities || []).slice(),
-        modalities: (existing.modalities || []).slice(),
+        modalities: (existing.modalities && existing.modalities.length ? existing.modalities : ['文本']).slice(),
         contextWindow: existing.contextWindow || 128000,
         maxInput: existing.maxInput || existing.contextWindow || 128000,
         maxOutput: existing.maxOutput || 16384,
@@ -1753,7 +1809,7 @@
       modelId: '',
       type: '文本',
       capabilities: ['工具'],
-      modalities: [],
+      modalities: ['文本'],
       contextWindow: 128000,
       maxInput: 128000,
       maxOutput: 16384,
@@ -1771,33 +1827,39 @@
     const draft = state.drawerDraft;
     const provider = providerOf(state.drawerProviderId);
     if (!draft) { closeDrawer(); return; }
-    $('#drawer-title').textContent = draft.isNew ? '添加模型' : '模型设置';
+    $('#drawer-title').textContent = draft.isNew ? '添加模型' : '编辑模型';
     $('#drawer-sub').textContent = (provider ? provider.name + ' · ' : '') + (draft.isNew ? '手动添加供应商未暴露的模型' : '调整模型参数，保存后立即生效');
     $('#drawer-body').innerHTML =
+      '<label class="drawer-field"><span>模型 ID <i>*</i></span>' +
+        '<input class="drawer-input" id="dm-modelid" value="' + esc(draft.modelId) + '" placeholder="例如：gpt-4o"' + (draft.isNew ? '' : ' readonly') + '>' +
+        '<small>' + (draft.isNew ? '调用接口时使用的 model 参数值' : '模型 ID 创建后不可修改') + '</small>' +
+      '</label>' +
       '<label class="drawer-field"><span>模型名称 <i>*</i></span>' +
         '<input class="drawer-input" id="dm-name" value="' + esc(draft.name) + '" placeholder="例如：GPT-4o">' +
       '</label>' +
-      '<label class="drawer-field"><span>模型 ID</span>' +
-        '<input class="drawer-input" id="dm-modelid" value="' + esc(draft.modelId) + '" placeholder="例如：gpt-4o">' +
-        '<small>调用接口时使用的 model 参数值</small>' +
-      '</label>' +
       '<div class="drawer-field"><span>模型类型</span>' + segRow('type', MODEL_TYPES, [draft.type]) + '</div>' +
       '<div class="drawer-field"><span>模型能力</span>' + segRow('cap', MODEL_CAPS, draft.capabilities) + '<small>可多选</small></div>' +
-      '<div class="drawer-field"><span>输入模态</span>' + segRow('mod', MODEL_MODALITIES, draft.modalities) + '<small>可多选，不选表示仅支持纯文本</small></div>' +
+      '<div class="drawer-field"><span>输入模态</span>' + segRow('mod', MODEL_MODALITIES, draft.modalities) + '<small>可多选，默认支持文本，可叠加图像 / 音频 / 视频</small></div>' +
       '<div class="drawer-field"><span>上下文窗口</span>' +
         '<div class="token-row">' +
           '<input class="drawer-input" id="dm-context" type="number" min="1" value="' + esc(draft.contextWindow) + '">' +
           '<span class="token-unit">Token</span>' +
         '</div>' +
-        '<div class="preset-row">' + TOKEN_PRESETS.map((preset) =>
-          '<button type="button" class="preset-btn' + (Number(draft.contextWindow) === preset ? ' is-on' : '') + '" data-action="preset-token" data-value="' + preset + '">' + tokenLabel(preset) + '</button>'
+        '<div class="preset-row">' + CONTEXT_PRESETS.map((preset) =>
+          '<button type="button" class="preset-btn' + (Number(draft.contextWindow) === preset ? ' is-on' : '') + '" data-action="preset-context" data-value="' + preset + '">' + tokenLabel(preset) + '</button>'
         ).join('') + '</div>' +
       '</div>' +
       '<div class="drawer-field"><span>最大输入 Token</span>' +
         '<div class="token-row"><input class="drawer-input" id="dm-input" type="number" min="1" value="' + esc(draft.maxInput) + '"><span class="token-unit">Token</span></div>' +
+        '<div class="preset-row">' + CONTEXT_PRESETS.map((preset) =>
+          '<button type="button" class="preset-btn' + (Number(draft.maxInput) === preset ? ' is-on' : '') + '" data-action="preset-context" data-value="' + preset + '">' + tokenLabel(preset) + '</button>'
+        ).join('') + '</div>' +
       '</div>' +
       '<div class="drawer-field"><span>最大输出 Token</span>' +
         '<div class="token-row"><input class="drawer-input" id="dm-output" type="number" min="1" value="' + esc(draft.maxOutput) + '"><span class="token-unit">Token</span></div>' +
+        '<div class="preset-row">' + OUTPUT_PRESETS.map((preset) =>
+          '<button type="button" class="preset-btn' + (Number(draft.maxOutput) === preset ? ' is-on' : '') + '" data-action="preset-output" data-value="' + preset + '">' + tokenLabel(preset) + '</button>'
+        ).join('') + '</div>' +
       '</div>';
     $('#drawer-foot').innerHTML =
       '<span class="form-hint">模型参数用于客户端上下文裁剪与计费估算</span>' +
@@ -1813,7 +1875,7 @@
     const name = $('#dm-name');
     if (name) draft.name = name.value;
     const mid = $('#dm-modelid');
-    if (mid) draft.modelId = mid.value;
+    if (mid && !mid.readOnly) draft.modelId = mid.value;
     const ctx = $('#dm-context');
     if (ctx && ctx.value) draft.contextWindow = Number(ctx.value);
     const inp = $('#dm-input');
@@ -1840,31 +1902,45 @@
     paintModelDrawer();
   }
 
-  function applyTokenPreset(value) {
+  function applyContextPreset(value) {
     const draft = state.drawerDraft;
     if (!draft) return;
     captureDrawerInputs();
     draft.contextWindow = Number(value);
     draft.maxInput = Number(value);
-    draft.maxOutput = Math.min(Number(value), 32768);
+    draft.maxOutput = Math.min(Number(value), 65536) || draft.maxOutput;
+    paintModelDrawer();
+  }
+
+  function applyOutputPreset(value) {
+    const draft = state.drawerDraft;
+    if (!draft) return;
+    captureDrawerInputs();
+    draft.maxOutput = Number(value);
     paintModelDrawer();
   }
 
   function saveDrawerModel() {
     const draft = state.drawerDraft;
     if (!draft) return;
-    const name = ($('#dm-name') || {}).value ? $('#dm-name').value.trim() : '';
-    if (!name) { toast('请填写模型名称'); const node = $('#dm-name'); if (node) node.focus(); return; }
-    const provider = providerOf(state.drawerProviderId);
-    const modelIdInput = $('#dm-modelid');
-    draft.modelId = modelIdInput ? modelIdInput.value.trim() : draft.modelId;
-    draft.contextWindow = Number(($('#dm-context') || {}).value) || draft.contextWindow;
-    draft.maxInput = Number(($('#dm-input') || {}).value) || draft.contextWindow;
-    draft.maxOutput = Number(($('#dm-output') || {}).value) || draft.maxOutput;
     const target = (DB.models || []).find((item) => item.id === state.drawerModelId);
+    const idNode = $('#dm-modelid');
+    if (!target) {
+      const modelId = (draft.modelId || (idNode ? idNode.value : '')).trim();
+      if (!modelId) { toast('请填写模型 ID'); if (idNode) idNode.focus(); return; }
+      draft.modelId = modelId;
+    }
+    const nameNode = $('#dm-name');
+    const name = nameNode ? nameNode.value.trim() : '';
+    if (!name) { toast('请填写模型名称'); if (nameNode) nameNode.focus(); return; }
+    const provider = providerOf(state.drawerProviderId);
+    captureDrawerInputs();
+    if (!target) {
+      const dup = (DB.models || []).some((item) => item.providerId === state.drawerProviderId && item.modelId === draft.modelId);
+      if (dup) { toast('该模型 ID 已存在，请勿重复添加'); if (idNode) idNode.focus(); return; }
+    }
     if (target) {
       target.name = name;
-      target.modelId = draft.modelId || target.modelId;
       target.type = draft.type;
       target.capabilities = draft.capabilities.slice();
       target.modalities = draft.modalities.slice();
@@ -1876,7 +1952,7 @@
     } else {
       DB.models.push({
         id: 'm-' + Date.now(),
-        modelId: draft.modelId || ('custom-' + Date.now()),
+        modelId: draft.modelId,
         name: name,
         provider: provider ? provider.name : 'UWork 自研',
         providerId: provider ? provider.id : null,
@@ -1910,8 +1986,7 @@
     const providersCount = providers().length;
     const defaultModel = models.find((model) => model.isDefault);
     root.innerHTML =
-      pageHead('MODEL', '模型列表', '汇总所有供应商模型，设置密级并发布。用户只能看到自己密级及以下的模型。',
-        '<button type="button" class="btn btn-primary" data-action="new-model">' + icon('plus') + '新增模型</button>') +
+      pageHead('MODEL', '模型列表', '汇总所有供应商模型，发布时设置模型密级标签，用户只能看到自己密级及以下的模型。', '') +
       statGrid([
         { label: '模型总数', value: models.length, icon: 'cpu', tone: 'tone-blue' },
         { label: '已发布', value: published, icon: 'check-circle', tone: 'tone-emerald' },
@@ -1919,7 +1994,7 @@
         { label: '当前默认', value: defaultModel ? defaultModel.name : '未设置', icon: 'sparkles', tone: 'tone-amber' }
       ]) +
       '<div class="filter-card">' +
-        '<label class="filter-item"><span>模型</span>' + searchBox('model-search', '搜索模型名称、模型 ID 或供应商', state.modelQuery) + '</label>' +
+        '<label class="filter-item"><span>模型</span>' + searchBox('model-search', '搜索模型名称或供应商', state.modelQuery) + '</label>' +
         selectFilter('供应商', 'model-provider', '<option value="all"' + (state.modelProvider === 'all' ? ' selected' : '') + '>全部供应商</option>' +
           '<option value="none"' + (state.modelProvider === 'none' ? ' selected' : '') + '>平台内置</option>' +
           providers().map((provider) => '<option value="' + provider.id + '"' + (state.modelProvider === provider.id ? ' selected' : '') + '>' + esc(provider.name) + '</option>').join('')) +
@@ -1929,8 +2004,8 @@
         '<div class="filter-actions"><button type="button" class="btn" data-action="reset-filter" data-target="model">重置</button></div>' +
       '</div>' +
       '<section class="card">' +
-        '<div class="card-head"><div><h2>全部模型</h2><p>发布时需单独设置模型密级，客户端按密级准入</p></div><span class="tag tag-blue">' + icon('shield') + '密级准入</span></div>' +
-        '<div class="table-wrap"><table class="admin-table"><thead><tr><th>模型</th><th>供应商</th><th>上下文</th><th>模型密级</th><th>发布状态</th><th>默认</th><th>操作</th></tr></thead><tbody id="model-tbody"></tbody></table></div>' +
+        '<div class="card-head"><div><h2>全部模型</h2><p>发布时需单独设置密级标签，客户端按标签准入</p></div><span class="tag tag-blue">' + icon('shield') + '密级准入</span></div>' +
+        '<div class="table-wrap"><table class="admin-table"><thead><tr><th>模型</th><th>供应商</th><th>上下文</th><th>密级标签</th><th>发布状态</th><th>默认</th><th>操作</th></tr></thead><tbody id="model-tbody"></tbody></table></div>' +
         tableFooter('model-total', models.length) +
       '</section>';
     paintModelRows();
@@ -1959,10 +2034,9 @@
           (model.published ? '<button type="button" class="link-action" data-action="default-model" data-id="' + model.id + '">设为默认</button>' : '<span class="muted">—</span>')) + '</td>' +
         '<td><div class="row-actions">' +
           (model.published ?
-            '<button type="button" class="link-action" data-action="model-level" data-id="' + model.id + '">调整密级</button>' +
+            '<button type="button" class="link-action" data-action="model-level" data-id="' + model.id + '">调整密级标签</button>' +
             '<button type="button" class="link-action" data-action="unpublish-model" data-id="' + model.id + '">取消发布</button>' :
             '<button type="button" class="btn btn-sm btn-primary" data-action="publish-model" data-id="' + model.id + '">' + icon('upload') + '发布</button>') +
-          '<button type="button" class="icon-action" data-action="edit-model" data-id="' + model.id + '" title="编辑参数">' + icon('edit') + '</button>' +
           '<button type="button" class="icon-action is-danger" data-action="delete-model" data-id="' + model.id + '" title="删除">' + icon('trash') + '</button>' +
         '</div></td>' +
       '</tr>'
@@ -1971,28 +2045,62 @@
     if (total) total.textContent = list.length;
   }
 
+  /* 发布 / 调整密级时的密级标签选择：把下拉换成可点的密级标签（图 2 / 图 3 的密级要求） */
+  function mountLevelTags(container, selected) {
+    const select = container.querySelector('select[name="level"]');
+    if (!select) return;
+    const field = select.closest('.field');
+    if (!field) return;
+    const wrap = field.querySelector('.input-wrap');
+    const tags = document.createElement('div');
+    tags.className = 'level-tags';
+    tags.innerHTML = LEVELS.map((level) =>
+      '<button type="button" class="level-tag' + (level.code === selected ? ' is-on' : '') + '" data-action="pick-level-tag" data-value="' + level.code + '" style="--lvl-color:' + level.color + ';--lvl-bg:' + level.bg + '">' +
+        '<b>' + esc(level.name) + '</b><small>' + esc(level.code) + '</small>' +
+      '</button>'
+    ).join('');
+    if (wrap) {
+      wrap.hidden = true;
+      wrap.insertAdjacentElement('afterend', tags);
+    } else {
+      select.insertAdjacentElement('afterend', tags);
+    }
+    select.value = selected;
+    field.classList.add('has-level-tags');
+  }
+
+  function pickLevelTag(btn) {
+    const group = btn.closest('.level-tags');
+    if (!group) return;
+    Array.from(group.querySelectorAll('.level-tag')).forEach((node) => node.classList.toggle('is-on', node === btn));
+    const field = group.closest('.field');
+    const select = field ? field.querySelector('select[name="level"]') : null;
+    if (select) select.value = btn.dataset.value;
+  }
+
   function openPublishModel(id) {
     const model = (DB.models || []).find((item) => item.id === id);
     if (!model) return;
     openForm({
       title: '发布模型',
-      sub: '发布后客户端可见，需单独设置模型密级；用户密级需≥模型密级才能使用。',
+      sub: '发布后客户端可见。模型密级标签需单独设置，用户密级需大于等于该标签才能使用。',
       submitText: '确认发布',
       fields: [
-        { name: 'level', label: '模型密级', type: 'select', required: true, options: LEVELS.map((level) => ({ value: level.code, label: level.name + '级' })) },
+        { name: 'level', label: '模型密级标签', type: 'select', required: true, options: LEVELS.map((level) => ({ value: level.code, label: level.name + '级' })) },
         { name: 'note', label: '发布说明', type: 'textarea', rows: 2, wide: true, placeholder: '选填，用于记录本次发布原因' }
       ],
       values: { level: model.level || 'L2', note: '' },
+      afterRender: function (container) { mountLevelTags(container, model.level || 'L2'); },
       onSubmit: function (values) {
         model.published = true;
         model.level = values.level;
         model.status = '启用';
         if (values.note) model.desc = values.note;
         Store.save();
-        writeAudit('模型管理', '发布', model.name, '模型密级 ' + values.level);
+        writeAudit('模型管理', '发布', model.name, '模型密级标签 ' + values.level);
         renderModelList($('#view-root'));
         if (state.view === 'model-providers') renderModelProviders($('#view-root'));
-        toast('模型「' + model.name + '」已发布给客户端，密级 ' + values.level);
+        toast('模型「' + model.name + '」已发布给客户端，密级标签 ' + values.level);
         return true;
       }
     });
@@ -2002,19 +2110,20 @@
     const model = (DB.models || []).find((item) => item.id === id);
     if (!model) return;
     openForm({
-      title: '调整模型密级',
-      sub: '修改后客户端会立即按新密级过滤可见范围。',
-      submitText: '保存密级',
+      title: '调整密级标签',
+      sub: '修改后客户端会立即按新标签过滤可见范围。',
+      submitText: '保存标签',
       fields: [
-        { name: 'level', label: '模型密级', type: 'select', required: true, options: LEVELS.map((level) => ({ value: level.code, label: level.name + '级' })) }
+        { name: 'level', label: '模型密级标签', type: 'select', required: true, options: LEVELS.map((level) => ({ value: level.code, label: level.name + '级' })) }
       ],
       values: { level: model.level || 'L2' },
+      afterRender: function (container) { mountLevelTags(container, model.level || 'L2'); },
       onSubmit: function (values) {
         model.level = values.level;
         Store.save();
-        writeAudit('模型管理', '密级调整', model.name, '模型密级 ' + values.level);
+        writeAudit('模型管理', '密级调整', model.name, '模型密级标签 ' + values.level);
         renderModelList($('#view-root'));
-        toast('密级已调整为 ' + values.level);
+        toast('密级标签已调整为 ' + values.level);
         return true;
       }
     });
@@ -4347,7 +4456,7 @@
       }
       const id = event.target.id;
       if (id === 'form-file-input') { setFormFile(event.target.files && event.target.files[0]); return; }
-      if (id === 'upload-folder') { updateTemplateUploadNote(); return; }
+      if (id === 'upload-folder') { refreshTemplateLevelOptions(); return; }
       if (id === 'kb-level') { state.kbLevel = event.target.value; paintKbRows(); }
       else if (id === 'doc-status') { state.docStatus = event.target.value; paintKbDocs(); }
       else if (id === 'model-status') { state.modelStatus = event.target.value; paintModelRows(); }
@@ -4384,14 +4493,7 @@
     /* 切换所属目录后，文件密级只能从该目录（含上级）密级起选 */
     const uploadFolderSelect = $('#upload-folder');
     if (uploadFolderSelect) {
-      uploadFolderSelect.addEventListener('change', () => {
-        if (state.uploadMode !== 'template') { updateTemplateUploadNote(); return; }
-        const levelSelect = $('#upload-level');
-        if (!levelSelect) return;
-        const min = Store.tplFolderMinLevel(uploadFolderSelect.value || 'tf0');
-        levelSelect.innerHTML = fileLevelOptions(levelSelect.value, min);
-        updateTemplateUploadNote();
-      });
+      uploadFolderSelect.addEventListener('change', refreshTemplateLevelOptions);
     }
 
     document.addEventListener('dragover', (event) => {
@@ -4480,9 +4582,9 @@
       case 'edit-template': editTemplateForm(id); break;
       case 'download-template': toast('已开始下载模板（演示）'); break;
 
-      case 'new-model': openProviderModelDrawer(state.providerId, ''); break;
-      case 'edit-model': openProviderModelDrawer((DB.models.find((item) => item.id === id) || {}).providerId || state.providerId, id); break;
       case 'delete-model': deleteModel(id); break;
+      case 'toggle-more-settings': toggleMoreSettings(el); break;
+      case 'pick-level-tag': pickLevelTag(el); break;
       case 'toggle-model': toggleModel(id); break;
       case 'default-model': setDefaultModel(id); break;
       case 'publish-model': openPublishModel(id); break;
@@ -4504,7 +4606,12 @@
       case 'run-sync': runSync(); break;
       case 'save-drawer': saveDrawerModel(); break;
       case 'seg-pick': segPick(el.dataset.seg, el.dataset.value); break;
-      case 'preset-token': applyTokenPreset(el.dataset.value); break;
+      case 'sync-add-all':
+        state.syncSelected = new Set(syncCandidates(providerOf(state.drawerProviderId) || {}).map((item) => item.modelId));
+        paintSyncDrawer();
+        break;
+      case 'preset-context': applyContextPreset(el.dataset.value); break;
+      case 'preset-output': applyOutputPreset(el.dataset.value); break;
 
       case 'agent-tab': state.agentTab = el.dataset.tab === 'user' ? 'user' : 'dept'; renderAgentPerms($('#view-root')); break;
       case 'pick-agent-dept': state.agentDept = id; renderAgentPerms($('#view-root')); break;

@@ -411,6 +411,8 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .form-note .icon { width: 11px; height: 11px; }
 .form-error { margin: 0 18px 8px; padding: 7px 9px; border-radius: 5px; background: var(--danger-bg); color: #b33a3a; font-size: 10.5px; }
 .dialog-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 18px; border-top: 1px solid var(--line); background: #fcfdff; flex: none; }
+/* 上传弹窗：字段与底栏之间留白，避免内容紧贴分隔线 */
+#upload-form .dialog-foot { margin-top: 14px; padding: 12px 18px; }
 .foot-actions { display: flex; gap: 7px; margin-left: auto; }
 .form-hint { font-size: 9.5px; color: var(--muted); }
 .form-hint b { color: var(--danger); }
@@ -744,11 +746,32 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .provider-item:hover { background: var(--hover); }
 .provider-item.is-active { background: var(--brand-soft); }
 .provider-item.is-active .provider-item-copy b { color: var(--brand-deep); }
-.provider-item-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.provider-item-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
 .provider-item-copy b { font-size: 11px; font-weight: 550; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .provider-item-copy small { font-size: 9.5px; color: var(--muted); }
 .pdot { width: 6px; height: 6px; border-radius: 50%; background: #24b46a; flex: none; box-shadow: 0 0 0 3px rgba(36, 180, 106, 0.14); }
 .pdot.is-off { background: #b6bfcd; box-shadow: none; }
+.provider-nav-empty { margin: 0; padding: 18px 8px; text-align: center; font-size: 10px; color: var(--faint); }
+
+/* 表单内「更多设置」折叠区 */
+.more-toggle { display: inline-flex; align-items: center; gap: 4px; grid-column: 1 / -1; justify-self: start; margin: 2px 0 0; padding: 3px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 550; color: var(--brand); }
+.more-toggle:hover { background: var(--brand-soft); }
+.more-toggle .icon { width: 12px; height: 12px; transition: transform 0.16s ease; }
+.more-toggle.is-open .icon { transform: rotate(180deg); }
+.more-panel { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px 12px 12px; border: 1px dashed var(--line-strong); border-radius: 8px; background: #fbfcfe; }
+.more-panel[hidden] { display: none; }
+.more-panel .field { grid-column: auto; }
+.more-panel .field.wide { grid-column: 1 / -1; }
+
+/* 发布模型：密级标签选择 */
+.level-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.level-tag { display: inline-flex; align-items: baseline; gap: 4px; padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: 7px; background: #fff; font-size: 10.5px; color: var(--ink-2); }
+.level-tag b { font-weight: 550; }
+.level-tag small { font-size: 9px; color: var(--faint); }
+.level-tag:hover { border-color: var(--lvl-color); }
+.level-tag.is-on { border-color: var(--lvl-color); background: var(--lvl-bg); }
+.level-tag.is-on b { color: var(--lvl-color); }
+.level-tag.is-on small { color: var(--lvl-color); opacity: 0.75; }
 
 /* 供应商详情 */
 .provider-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px 16px; min-width: 0; }
@@ -829,10 +852,12 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 .sync-toolbar { display: flex; gap: 8px; margin-bottom: 10px; }
 .sync-toolbar .search-box { flex: 1; }
 .sync-toolbar .select-wrap select { height: 30px; }
-.sync-bar { display: flex; align-items: center; justify-content: space-between; padding: 7px 2px; font-size: 10px; color: var(--ink-2); }
+.sync-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 2px; font-size: 10px; color: var(--ink-2); }
+.sync-bar-right { display: inline-flex; align-items: center; gap: 10px; }
 .sync-all { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; color: var(--ink-2); }
 .sync-all input { accent-color: var(--brand); }
 .sync-bar b { color: var(--brand-deep); }
+.drawer-input[readonly] { background: #f5f7fa; color: var(--ink-2); cursor: default; }
 .sync-list { border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .sync-row { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .sync-row:last-child { border-bottom: none; }

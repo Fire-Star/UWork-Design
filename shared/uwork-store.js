@@ -224,7 +224,19 @@
         model.capabilities = ['推理'];
         patched = true;
       }
-      if (!Array.isArray(model.modalities)) { model.modalities = []; patched = true; }
+      if (!Array.isArray(model.modalities)) {
+        model.modalities = ['文本'];
+        patched = true;
+      } else {
+        if (model.modalities.indexOf('视觉') >= 0) {
+          model.modalities = model.modalities.map((item) => (item === '视觉' ? '图像' : item));
+          patched = true;
+        }
+        if (!model.modalities.length) {
+          model.modalities = ['文本'];
+          patched = true;
+        }
+      }
       if (!model.context) { model.context = '128K'; patched = true; }
       const window = toNumber(model.context, 128000);
       if (!model.contextWindow) { model.contextWindow = window; patched = true; }
