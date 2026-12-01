@@ -197,6 +197,62 @@
     if (patched) save();
   })();
 
+  /**
+   * 兼容旧数据：模型管理拆分为「模型供应商 + 模型列表」。
+   * 旧模型只有名称 / 提供商 / 上下文 / 密级 / 状态，这里补齐供应商关联、能力、模态与发布状态；
+   * 同时把菜单「模型管理」升级为目录，补充「模型供应商」「模型列表」两个二级菜单。
+   */
+  (function migrateModelProviders() {
+    let patched = false;
+    if (!Array.isArray(db.modelProviders)) { db.modelProviders = []; patched = true; }
+    const toNumber = (text, fallback) => {
+      const match = String(text || '').match(/([\d.]+)\s*([kKmM]?)/);
+      if (!match) return fallback;
+      const num = parseFloat(match[1]);
+      if (isNaN(num)) return fallback;
+      const unit = match[2].toLowerCase();
+      return Math.round(unit === 'm' ? num * 1000000 : unit === 'k' ? num * 1000 : num);
+    };
+    const providers = new Map(db.modelProviders.map((provider) => [provider.id, provider]));
+    (db.models || []).forEach((model) => {
+      if (model.modelId === undefined) { model.modelId = model.id; patched = true; }
+      if (model.providerId === undefined) { model.providerId = null; patched = true; }
+      if (!providers.has(model.providerId)) model.providerId = null;
+      if (!model.group) { model.group = 'default'; patched = true; }
+      if (!model.type) { model.type = '文本'; patched = true; }
+      if (!Array.isArray(model.capabilities)) {
+        model.capabilities = ['推理'];
+        patched = true;
+      }
+      if (!Array.isArray(model.modalities)) { model.modalities = []; patched = true; }
+      if (!model.context) { model.context = '128K'; patched = true; }
+      const window = toNumber(model.context, 128000);
+      if (!model.contextWindow) { model.contextWindow = window; patched = true; }
+      if (!model.maxInput) { model.maxInput = window; patched = true; }
+      if (!model.maxOutput) { model.maxOutput = Math.min(window, 16384); patched = true; }
+      if (typeof model.published !== 'boolean') {
+        model.published = model.status === '启用';
+        patched = true;
+      }
+      if (!model.level) { model.level = 'L2'; patched = true; }
+      if (model.desc === undefined) { model.desc = ''; patched = true; }
+    });
+
+    /* 菜单：模型管理 -> 目录 + 两个二级菜单 */
+    const menus = Array.isArray(db.menus) ? db.menus : (db.menus = []);
+    const modelMenu = menus.find((menu) => menu.id === 'menu3');
+    if (modelMenu && modelMenu.type !== '目录') { modelMenu.type = '目录'; patched = true; }
+    if (modelMenu && modelMenu.perm !== '') { modelMenu.perm = ''; patched = true; }
+    if (modelMenu && modelMenu.name === '模型管理' && !menus.some((menu) => menu.id === 'menu31')) {
+      menus.push(
+        { id: 'menu31', name: '模型供应商', parent: 'menu3', path: '/models/providers', type: '菜单', perm: 'model:provider', order: 1, status: '启用' },
+        { id: 'menu32', name: '模型列表', parent: 'menu3', path: '/models/list', type: '菜单', perm: 'model:publish', order: 2, status: '启用' }
+      );
+      patched = true;
+    }
+    if (patched) save();
+  })();
+
   const levels = (db.levels && db.levels.length) ? db.levels : (window.UWORK_LEVELS || []).slice();
 
   function save() {

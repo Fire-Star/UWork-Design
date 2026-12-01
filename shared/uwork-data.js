@@ -246,13 +246,17 @@
         u1: { mode: 'custom', agents: ['general', 'quality', 'product'] }
       }
     },
+    /* 模型供应商：仅支持 OpenAI 兼容端点，默认没有任何供应商，需要管理员自行添加后同步模型 */
+    modelProviders: [],
+    /* 模型：providerId 关联供应商（为空表示自研 / 本地部署等内置模型），
+       published 表示是否已发布到客户端，发布时必须单独设置模型密级 level */
     models: [
-      { id: 'm1', name: 'UWork-1.5-Pro', provider: 'UWork 自研', context: '128K', level: 'L2', status: '启用', isDefault: true, desc: '通用复杂任务，兼顾推理质量与响应速度' },
-      { id: 'm2', name: 'UWork-1.5-Flash', provider: 'UWork 自研', context: '128K', level: 'L1', status: '启用', isDefault: false, desc: '轻量快速，适合日常问答与摘要' },
-      { id: 'm3', name: 'UWork-Reasoner', provider: 'UWork 自研', context: '256K', level: 'L3', status: '启用', isDefault: false, desc: '深度推理，适合质量分析与方案论证' },
-      { id: 'm4', name: 'UWork-Vision', provider: 'UWork 自研', context: '32K', level: 'L2', status: '启用', isDefault: false, desc: '图文理解，支持图纸与扫描件解析' },
-      { id: 'm5', name: 'UWork-Code', provider: 'UWork 自研', context: '128K', level: 'L3', status: '启用', isDefault: false, desc: '代码理解与生成，支持私有仓库' },
-      { id: 'm6', name: 'UWork-Local-7B', provider: '本地部署', context: '32K', level: 'L4', status: '停用', isDefault: false, desc: '内网离线部署，数据不出域' }
+      { id: 'm1', modelId: 'uwork-1.5-pro', name: 'UWork-1.5-Pro', provider: 'UWork 自研', providerId: null, group: 'uwork', type: '文本', capabilities: ['推理', '工具'], modalities: [], context: '128K', contextWindow: 128000, maxInput: 128000, maxOutput: 16384, level: 'L2', status: '启用', published: true, isDefault: true, desc: '通用复杂任务，兼顾推理质量与响应速度' },
+      { id: 'm2', modelId: 'uwork-1.5-flash', name: 'UWork-1.5-Flash', provider: 'UWork 自研', providerId: null, group: 'uwork', type: '文本', capabilities: ['工具'], modalities: [], context: '128K', contextWindow: 128000, maxInput: 128000, maxOutput: 16384, level: 'L1', status: '启用', published: true, isDefault: false, desc: '轻量快速，适合日常问答与摘要' },
+      { id: 'm3', modelId: 'uwork-reasoner', name: 'UWork-Reasoner', provider: 'UWork 自研', providerId: null, group: 'uwork', type: '文本', capabilities: ['推理'], modalities: [], context: '256K', contextWindow: 256000, maxInput: 256000, maxOutput: 32768, level: 'L3', status: '启用', published: true, isDefault: false, desc: '深度推理，适合质量分析与方案论证' },
+      { id: 'm4', modelId: 'uwork-vision', name: 'UWork-Vision', provider: 'UWork 自研', providerId: null, group: 'uwork', type: '文本', capabilities: ['推理'], modalities: ['视觉'], context: '32K', contextWindow: 32000, maxInput: 32000, maxOutput: 8192, level: 'L2', status: '启用', published: true, isDefault: false, desc: '图文理解，支持图纸与扫描件解析' },
+      { id: 'm5', modelId: 'uwork-code', name: 'UWork-Code', provider: 'UWork 自研', providerId: null, group: 'uwork', type: '文本', capabilities: ['工具'], modalities: [], context: '128K', contextWindow: 128000, maxInput: 128000, maxOutput: 16384, level: 'L3', status: '启用', published: true, isDefault: false, desc: '代码理解与生成，支持私有仓库' },
+      { id: 'm6', modelId: 'uwork-local-7b', name: 'UWork-Local-7B', provider: '本地部署', providerId: null, group: 'local', type: '文本', capabilities: [], modalities: [], context: '32K', contextWindow: 32000, maxInput: 32000, maxOutput: 8192, level: 'L4', status: '停用', published: false, isDefault: false, desc: '内网离线部署，数据不出域' }
     ],
     skills: [
       { id: 's1', name: '公文写作', folder: 'sf11', category: '公文与会务', level: 'L1', version: '2.3.0', status: '启用', featured: true, desc: '按党政机关公文格式起草通知、请示、函与报告', runs: 1248, pkg: { name: '公文写作-v2.3.0.zip', size: '2.8 MB', uploaded: '2026-11-18 10:24' } },
@@ -355,7 +359,9 @@
     menus: [
       { id: 'menu1', name: '知识库', parent: null, path: '/knowledge', type: '菜单', perm: 'kb:view', order: 1, status: '启用' },
       { id: 'menu2', name: '文档模板', parent: null, path: '/templates', type: '菜单', perm: 'tpl:view', order: 2, status: '启用' },
-      { id: 'menu3', name: '模型管理', parent: null, path: '/models', type: '菜单', perm: 'model:manage', order: 3, status: '启用' },
+      { id: 'menu3', name: '模型管理', parent: null, path: '/models', type: '目录', perm: '', order: 3, status: '启用' },
+      { id: 'menu31', name: '模型供应商', parent: 'menu3', path: '/models/providers', type: '菜单', perm: 'model:provider', order: 1, status: '启用' },
+      { id: 'menu32', name: '模型列表', parent: 'menu3', path: '/models/list', type: '菜单', perm: 'model:publish', order: 2, status: '启用' },
       { id: 'menu4', name: '技能管理', parent: null, path: '/skills', type: '菜单', perm: 'skill:manage', order: 4, status: '启用' },
       { id: 'menu5', name: '连接器管理', parent: null, path: '/connectors', type: '菜单', perm: 'connector:manage', order: 5, status: '启用' },
       { id: 'menu6', name: '系统管理', parent: null, path: '/system', type: '目录', perm: '', order: 6, status: '启用' },

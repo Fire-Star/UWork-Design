@@ -10,6 +10,9 @@
   const PASSWORD = '123456';
   const CLIENT_VERSION = '1.5.0';
   const MESSAGE_READ_KEY = 'uwork.client.messages.read';
+  /* 模型是否对客户端可用：已发布、已启用、所属供应商处于启用状态 */
+  const providerReady = (model) => !model.providerId ||
+    (DB.modelProviders || []).some((provider) => provider.id === model.providerId && provider.status === '启用');
   const DEFAULT_WORKSPACE = 'default';
   const WORKSPACE_PRESETS = [
     { id: DEFAULT_WORKSPACE, name: '默认工作区', note: '未选择目录时的默认位置' },
@@ -832,7 +835,7 @@
     state.workspace = DEFAULT_WORKSPACE;
     state.permission = DEFAULT_PERMISSION;
     state.kbDetail = null;
-    const visibleModels = DB.models.filter((model) => model.status === '启用' && Store.canSee(user.level, model.level));
+    const visibleModels = DB.models.filter((model) => model.status === '启用' && model.published !== false && providerReady(model) && Store.canSee(user.level, model.level));
     state.modelId = (visibleModels.find((model) => model.isDefault) || visibleModels[0] || {}).id || 'm2';
 
     if (state.user.level === 'L1' || state.user.level === 'L2') {
@@ -1533,7 +1536,7 @@
   function toggleModelMenu() {
     if (!dom.modelMenu.hidden) { hideModelMenu(); return; }
     hidePermissionMenu();
-    const models = DB.models.filter((model) => Store.canSee(state.user.level, model.level) && model.status === '启用');
+    const models = DB.models.filter((model) => Store.canSee(state.user.level, model.level) && model.status === '启用' && model.published !== false && providerReady(model));
     dom.modelMenu.innerHTML = '<div class="model-menu-head"><b>选择模型</b><span class="lvl" style="color:#2f6fed;background:#eaf1fe">按密级过滤</span></div>' +
       models.map((model) =>
         '<button type="button" class="model-option' + (model.id === state.modelId ? ' is-active' : '') + '" data-model-id="' + model.id + '">' +

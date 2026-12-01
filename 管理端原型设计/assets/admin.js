@@ -37,7 +37,8 @@
     kb: { parent: '内容运营', title: '知识库', kicker: 'KNOWLEDGE' },
     'kb-detail': { parent: '知识库', title: '知识库详情', kicker: 'KNOWLEDGE' },
     templates: { parent: '内容运营', title: '文档模板', kicker: 'TEMPLATE' },
-    models: { parent: '能力配置', title: '模型管理', kicker: 'MODEL' },
+    'model-providers': { parent: '模型管理', title: '模型供应商', kicker: 'MODEL PROVIDER' },
+    'model-list': { parent: '模型管理', title: '模型列表', kicker: 'MODEL' },
     'agent-perms': { parent: '能力配置', title: '智能体权限', kicker: 'AGENT ACCESS' },
     skills: { parent: '能力配置', title: '技能管理', kicker: 'SKILL' },
     connectors: { parent: '能力配置', title: '连接器管理', kicker: 'CONNECTOR' },
@@ -66,6 +67,17 @@
     tplQuery: '',
     modelQuery: '',
     modelStatus: 'all',
+    modelProvider: 'all',
+    modelPublish: 'all',
+    providerId: null,
+    providerReveal: '',
+    syncQuery: '',
+    syncType: 'all',
+    syncLoading: false,
+    syncTimer: null,
+    syncSelected: new Set(),
+    drawerDraft: null,
+    drawerMode: '',
     skillQuery: '',
     skillFolder: 'all',
     connectorQuery: '',
@@ -230,9 +242,25 @@
   function countDocs(kb) {
     return kb.docs.length;
   }
+  function pendingDocCount(kb) {
+    return kb.docs.filter((doc) => !doc.governed).length;
+  }
   function folderDocCount(kb, folderId) {
     const ids = new Set([folderId].concat(Store.descendants(kb.folders, folderId).map((folder) => folder.id)));
     return kb.docs.filter((doc) => ids.has(doc.folder)).length;
+  }
+  function folderPendingCount(kb, folderId) {
+    return docsInFolder(kb, folderId).filter((doc) => !doc.governed).length;
+  }
+  /* 待智能治理数：>0 显示待处理数量，=0 显示全部完成 */
+  function pendingCellHtml(pending, total) {
+    if (!total) return '<span class="tag">暂无文档</span>';
+    if (!pending) return '<span class="tag tag-green" title="该知识库文档已全部完成智能治理">' + icon('check-circle') + '全部已治理</span>';
+    return '<span class="tag tag-amber" title="' + pending + ' 篇文档待智能治理">' + icon('sparkles') + pending + ' 篇待治理</span>';
+  }
+  /* 目录树右侧待智能治理标识 */
+  function pendingTreeHtml(pending) {
+    return pending ? '<span class="count count-pending" title="' + pending + ' 篇待智能治理">' + icon('sparkles') + pending + '</span>' : '';
   }
   function templateFolderCount(folderId) {
     const ids = new Set([folderId].concat(Store.descendants(DB.templateFolders, folderId).map((folder) => folder.id)));
@@ -320,12 +348,23 @@
   /* ------------------------------ 路由 ------------------------------ */
   function navigate(view, options) {
     const opts = options || {};
+    if (view === 'models') view = 'model-providers';
     if (!VIEW_META[view]) return;
     state.view = view;
     if (view === 'kb') {
       state.kbDetail = null;
       state.kbQuery = '';
       state.kbLevel = 'all';
+    }
+    if (view === 'model-providers') {
+      state.providerId = null;
+      state.providerReveal = '';
+    }
+    if (view === 'model-list') {
+      state.modelQuery = '';
+      state.modelStatus = 'all';
+      state.modelProvider = 'all';
+      state.modelPublish = 'all';
     }
     if (view === 'templates') {
       state.tplFolder = 'all';
@@ -380,7 +419,10 @@
     $$('.sub-item').forEach((item) => {
       item.classList.toggle('is-active', item.dataset.view === state.view);
     });
+    const modelToggle = $('#model-toggle');
+    if (modelToggle) modelToggle.classList.toggle('is-active', state.view.indexOf('model-') === 0);
     if (state.view.indexOf('sys-') === 0) setSystemOpen(true);
+    if (state.view.indexOf('model-') === 0) setModelNavOpen(true);
     refreshNavCounts();
   }
 
@@ -391,6 +433,22 @@
     if (tplCount) tplCount.textContent = DB.templates.length;
     const agentCount = $('#nav-agent-count');
     if (agentCount) agentCount.textContent = (DB.agents || []).length;
+    const providerCount = $('#nav-provider-count');
+    if (providerCount) providerCount.textContent = (DB.modelProviders || []).length;
+    const modelCount = $('#nav-model-count');
+    if (modelCount) modelCount.textContent = (DB.models || []).length;
+  }
+
+  function setModelNavOpen(open) {
+    const toggle = $('#model-toggle');
+    const nav = $('#model-nav');
+    if (!toggle || !nav) return;
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    nav.hidden = !open;
+  }
+  function toggleModelNav() {
+    const open = $('#model-toggle').getAttribute('aria-expanded') !== 'false';
+    setModelNavOpen(!open);
   }
 
   function setSystemOpen(open) {
@@ -416,7 +474,9 @@
       case 'kb': renderKbList(root); break;
       case 'kb-detail': renderKbDetail(root); break;
       case 'templates': renderTemplates(root); break;
-      case 'models': renderModels(root); break;
+      case 'models': renderModelList(root); break;
+      case 'model-providers': renderModelProviders(root); break;
+      case 'model-list': renderModelList(root); break;
       case 'agent-perms': renderAgentPerms(root); break;
       case 'skills': renderSkills(root); break;
       case 'connectors': renderConnectors(root); break;
@@ -486,19 +546,10 @@
   /* ============================== 知识库列表 ============================== */
   function renderKbList(root) {
     const kbs = DB.knowledgeBases;
-    const docs = kbs.reduce((total, kb) => total + kb.docs.length, 0);
-    const pending = kbs.reduce((total, kb) => total + kb.docs.filter((doc) => !doc.governed).length, 0);
-    const high = kbs.filter((kb) => Store.rank(kb.level) >= rankOfLevelName('机密', 4)).length;
     root.innerHTML =
       pageHead('KNOWLEDGE', '知识库', '管理企业知识库与目录层级，按「可见范围 + 数据密级」控制客户端可见性，上传资料后执行智能治理。',
         '<button type="button" class="btn" data-action="open-recall">' + icon('search') + '召回测试</button>' +
         '<button type="button" class="btn btn-primary" data-action="new-kb">' + icon('plus') + '新建知识库</button>') +
-      statGrid([
-        { label: '知识库总数', value: kbs.length, icon: 'book', tone: 'tone-blue', trend: '已接入客户端' },
-        { label: '知识文档', value: docs, icon: 'file', tone: 'tone-violet' },
-        { label: '待智能治理', value: pending, icon: 'sparkles', tone: 'tone-amber', trend: pending ? '待处理' : '全部完成' },
-        { label: '机密及以上', value: high, icon: 'lock', tone: 'tone-emerald' }
-      ]) +
       '<div class="filter-card">' +
         '<label class="filter-item"><span>知识库</span>' + searchBox('kb-search', '搜索名称、描述、管理员或可见范围', state.kbQuery) + '</label>' +
         selectFilter('数据密级', 'kb-level', levelOptions(state.kbLevel, true)) +
@@ -510,7 +561,7 @@
           '<span class="tag tag-blue">' + icon('shield') + '可见范围 + 密级双控</span>' +
         '</div>' +
         '<div class="table-wrap"><table class="admin-table">' +
-          '<thead><tr><th>知识库名称</th><th>数据密级</th><th>文档数</th><th>可见范围</th><th>知识库管理员</th><th>最近更新</th><th>操作</th></tr></thead>' +
+          '<thead><tr><th>知识库名称</th><th>数据密级</th><th>文档数</th><th>待智能治理数</th><th>可见范围</th><th>知识库管理员</th><th>最近更新</th><th>操作</th></tr></thead>' +
           '<tbody id="kb-tbody"></tbody>' +
         '</table></div>' +
         tableFooter('kb-total', kbs.length) +
@@ -533,6 +584,7 @@
         '</button></td>' +
         '<td>' + levelBadge(kb.level) + '</td>' +
         '<td><span class="tag">' + countDocs(kb) + ' 篇</span></td>' +
+        '<td>' + pendingCellHtml(pendingDocCount(kb), countDocs(kb)) + '</td>' +
         '<td>' + scopeTagsHtml(kb) + '</td>' +
         '<td>' + (kbAdminIds(kb).length
           ? '<span class="muted">' + esc(kbAdminLabel(kb)) + '</span>'
@@ -544,7 +596,7 @@
           '<button type="button" class="icon-action is-danger" data-action="delete-kb" data-id="' + kb.id + '" title="删除">' + icon('trash') + '</button>' +
         '</div></td>' +
       '</tr>'
-    ).join('') : emptyTableRow(7, '没有匹配的知识库，换个关键词或新建一个。');
+    ).join('') : emptyTableRow(8, '没有匹配的知识库，换个关键词或新建一个。');
     const total = $('#kb-total');
     if (total) total.textContent = list.length;
   }
@@ -558,12 +610,13 @@
     const pending = docs.length - governed;
     const selectedFolder = state.kbFolder === 'all' ? null : kb.folders.find((folder) => folder.id === state.kbFolder);
     let tree = '<button type="button" class="tree-item' + (state.kbFolder === 'all' ? ' is-active' : '') + '" data-kb-folder="all">' +
-      icon('list') + '<span class="label">全部文档</span><span class="count">' + docs.length + '</span></button>' +
+      icon('list') + '<span class="label">全部文档</span>' + pendingTreeHtml(pending) + '<span class="count">' + docs.length + '</span></button>' +
       '<div class="tree-divider"></div>';
     const walk = (parent, depth) => {
       kb.folders.filter((folder) => folder.parent === parent).forEach((folder) => {
         tree += '<button type="button" class="tree-item' + (state.kbFolder === folder.id ? ' is-active' : '') + '" data-kb-folder="' + folder.id + '" style="padding-left:' + (7 + depth * 14) + 'px">' +
-          icon('file') + '<span class="label">' + esc(folder.name) + '</span><span class="count">' + folderDocCount(kb, folder.id) + '</span></button>';
+          icon('file') + '<span class="label">' + esc(folder.name) + '</span>' + pendingTreeHtml(folderPendingCount(kb, folder.id)) +
+          '<span class="count">' + folderDocCount(kb, folder.id) + '</span></button>';
         walk(folder.id, depth + 1);
       });
     };
@@ -656,7 +709,6 @@
   /* ============================== 文档模板 ============================== */
   function renderTemplates(root) {
     const total = DB.templates.length;
-    const folders = DB.templateFolders.length;
     const selected = state.tplFolder === 'all' ? null : DB.templateFolders.find((folder) => folder.id === state.tplFolder);
     let tree = '<button type="button" class="tree-item' + (state.tplFolder === 'all' ? ' is-active' : '') + '" data-tpl-folder="all">' +
       icon('list') + '<span class="label">全部模板</span><span class="count">' + total + '</span></button><div class="tree-divider"></div>';
@@ -677,12 +729,6 @@
       pageHead('TEMPLATE', '文档模板', '按目录层级维护标准 Word / Excel 模板。上传时可设置文件密级（不低于所属目录密级），可见范围仍继承目录，保存后自动同步到客户端。',
         '<button type="button" class="btn" data-action="new-tpl-folder">' + icon('folder-plus') + '新建目录</button>' +
         '<button type="button" class="btn btn-primary" data-action="upload-template">' + icon('upload') + '上传模板</button>') +
-      statGrid([
-        { label: '模板总数', value: total, icon: 'file', tone: 'tone-blue' },
-        { label: '目录层级', value: folders, icon: 'folder-plus', tone: 'tone-violet' },
-        { label: 'Word 模板', value: DB.templates.filter((item) => ['doc', 'docx'].includes(item.ext)).length, icon: 'file', tone: 'tone-amber' },
-        { label: 'Excel 模板', value: DB.templates.filter((item) => ['xls', 'xlsx'].includes(item.ext)).length, icon: 'grid', tone: 'tone-emerald' }
-      ]) +
       '<div class="split-layout">' +
         '<aside class="tree-panel">' +
           '<div class="tree-panel-head"><span>模板目录</span><button type="button" class="icon-action" data-action="new-tpl-folder" title="新建目录">' + icon('plus') + '</button></div>' +
@@ -1275,30 +1321,616 @@
     openDialog($('#confirm-dialog'));
   }
 
-  /* ============================== 模型管理 ============================== */
-  function renderModels(root) {
-    const models = DB.models;
-    const enabled = models.filter((model) => model.status === '启用').length;
-    const high = models.filter((model) => Store.rank(model.level) >= rankOfLevelName('秘密', 3)).length;
+    /* ============================== 模型管理 ============================== */
+  const MODEL_TYPES = ['文本', '向量', '重排', '语音', '图片'];
+  const MODEL_CAPS = ['工具', '推理', '结构化输出', '流式输出'];
+  const MODEL_MODALITIES = ['视觉', '音频', '视频'];
+  const TOKEN_PRESETS = [32000, 64000, 128000, 200000];
+  /* 模拟从 OpenAI 兼容端点拉取到的远端模型清单 */
+  const REMOTE_CATALOG = [
+    { modelId: 'gpt-4o', name: 'GPT-4o', type: '文本', capabilities: ['工具', '推理', '结构化输出', '流式输出'], modalities: ['视觉'], contextWindow: 128000, maxOutput: 16384 },
+    { modelId: 'gpt-4o-mini', name: 'GPT-4o mini', type: '文本', capabilities: ['工具', '结构化输出', '流式输出'], modalities: ['视觉'], contextWindow: 128000, maxOutput: 16384 },
+    { modelId: 'gpt-4.1', name: 'GPT-4.1', type: '文本', capabilities: ['工具', '推理', '结构化输出', '流式输出'], modalities: ['视觉'], contextWindow: 1000000, maxOutput: 32768 },
+    { modelId: 'gpt-4.1-mini', name: 'GPT-4.1 mini', type: '文本', capabilities: ['工具', '结构化输出'], modalities: ['视觉'], contextWindow: 1000000, maxOutput: 32768 },
+    { modelId: 'o3-mini', name: 'o3-mini', type: '文本', capabilities: ['推理', '流式输出'], modalities: [], contextWindow: 200000, maxOutput: 100000 },
+    { modelId: 'text-embedding-3-large', name: 'text-embedding-3-large', type: '向量', capabilities: [], modalities: [], contextWindow: 8191, maxOutput: 0 },
+    { modelId: 'text-embedding-3-small', name: 'text-embedding-3-small', type: '向量', capabilities: [], modalities: [], contextWindow: 8191, maxOutput: 0 },
+    { modelId: 'whisper-1', name: 'Whisper', type: '语音', capabilities: [], modalities: ['音频'], contextWindow: 16000, maxOutput: 0 }
+  ];
+
+  function providers() {
+    if (!Array.isArray(DB.modelProviders)) DB.modelProviders = [];
+    return DB.modelProviders;
+  }
+  function providerOf(id) {
+    return providers().find((provider) => provider.id === id) || null;
+  }
+  function providerModels(id) {
+    return (DB.models || []).filter((model) => model.providerId === id);
+  }
+  function providerNameOf(model) {
+    const provider = providerOf(model.providerId);
+    return provider ? provider.name : (model.provider || 'UWork 自研');
+  }
+  function maskKey(key) {
+    const text = String(key || '');
+    if (!text) return '未配置';
+    const tail = text.slice(-4);
+    return 'sk-' + new Array(11).join('•') + tail;
+  }
+  function tokenLabel(value) {
+    const num = Number(value) || 0;
+    if (!num) return '—';
+    if (num >= 1000000) return (num % 1000000 ? (num / 1000000).toFixed(1) : String(num / 1000000)) + 'M';
+    if (num >= 1000) return Math.round(num / 1000) + 'K';
+    return String(num);
+  }
+  function modelTypeTag(type) {
+    const tone = type === '向量' ? 'tag-violet' : type === '重排' ? 'tag-amber' : type === '语音' ? 'tag-green' : 'tag-blue';
+    return '<span class="tag ' + tone + '">' + esc(type || '文本') + '</span>';
+  }
+  function providerStatusDot(provider) {
+    return '<span class="pdot' + (provider.status === '启用' ? '' : ' is-off') + '"></span>';
+  }
+
+  /* ------------------------------ 供应商列表 ------------------------------ */
+  function providerNavHtml(current) {
+    return '<aside class="provider-nav">' +
+      '<div class="provider-nav-head"><b>供应商</b><span>' + providers().length + '</span></div>' +
+      '<div class="provider-nav-list">' +
+        providers().map((provider) =>
+          '<button type="button" class="provider-item' + (current && current.id === provider.id ? ' is-active' : '') + '" data-action="select-provider" data-id="' + provider.id + '">' +
+            providerStatusDot(provider) +
+            '<span class="provider-item-copy"><b>' + esc(provider.name) + '</b><small>' + providerModels(provider.id).length + ' 个模型</small></span>' +
+          '</button>'
+        ).join('') +
+      '</div>' +
+    '</aside>';
+  }
+
+  function providerDetailHtml(provider) {
+    if (!provider) return '';
+    const models = providerModels(provider.id);
+    const revealed = state.providerReveal === provider.id;
+    const key = '<div class="provider-meta-box provider-key-box">' +
+      '<span class="pm-label">' + icon('key') + 'API 密钥</span>' +
+      '<div class="pm-key-row"><code class="pm-key">' + esc(revealed ? (provider.apiKey || '未配置') : maskKey(provider.apiKey)) + '</code>' +
+        '<span class="pm-actions">' +
+          '<button type="button" class="icon-action" data-action="reveal-provider-key" data-id="' + provider.id + '" title="' + (revealed ? '隐藏密钥' : '显示密钥') + '">' + icon(revealed ? 'eye-off' : 'eye') + '</button>' +
+          '<button type="button" class="icon-action" data-action="copy-provider-key" data-id="' + provider.id + '" title="复制密钥">' + icon('copy') + '</button>' +
+        '</span>' +
+      '</div>' +
+    '</div>';
+    return '<section class="provider-panel">' +
+      '<div class="provider-panel-head">' +
+        '<div class="provider-ident">' +
+          '<div class="provider-name-line"><h2>' + esc(provider.name) + '</h2>' + providerStatusDot(provider) +
+            (provider.status === '启用' ? '<span class="provider-status">已启用</span>' : '<span class="status is-off">已停用</span>') +
+          '</div>' +
+          '<p class="provider-caption">OpenAI 兼容端点 · 最近同步 ' + esc(provider.syncedAt || '尚未同步') + '</p>' +
+        '</div>' +
+        '<div class="provider-btns">' +
+          '<button type="button" class="btn btn-primary btn-sm" data-action="open-sync" data-id="' + provider.id + '">' + icon('refresh') + '同步模型</button>' +
+          '<button type="button" class="btn btn-sm" data-action="add-provider-model" data-id="' + provider.id + '">' + icon('plus') + '添加模型</button>' +
+          '<button type="button" class="icon-action" data-action="edit-provider" data-id="' + provider.id + '" title="编辑供应商">' + icon('edit') + '</button>' +
+          '<button type="button" class="icon-action" data-action="toggle-provider" data-id="' + provider.id + '" title="' + (provider.status === '启用' ? '停用' : '启用') + '">' + icon(provider.status === '启用' ? 'minus' : 'check') + '</button>' +
+          '<button type="button" class="icon-action is-danger" data-action="delete-provider" data-id="' + provider.id + '" title="删除供应商">' + icon('trash') + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="provider-meta">' +
+        key +
+        '<div class="provider-meta-box">' +
+          '<span class="pm-label">' + icon('plug') + '请求地址</span>' +
+          '<div class="pm-key-row"><code class="pm-key is-url">' + esc(provider.baseUrl) + '<i>/chat/completions</i></code></div>' +
+        '</div>' +
+        '<div class="provider-meta-box">' +
+          '<span class="pm-label">' + icon('cpu') + '已同步模型</span>' +
+          '<div class="pm-key-row"><b class="pm-count">' + models.length + '</b><span class="muted">个模型可用于发布</span></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="provider-models">' +
+        '<div class="provider-models-head"><b>供应商模型</b><span class="muted">同步或手动添加后可在此配置模型参数</span></div>' +
+        (models.length ? '<div class="provider-model-table">' +
+          '<div class="provider-model-tr is-head"><span>模型</span><span>类型</span><span>能力</span><span class="ta-right">上下文</span><span class="ta-right">操作</span></div>' +
+          models.map((model) =>
+            '<div class="provider-model-tr">' +
+              '<span class="provider-model-name"><b>' + esc(model.name) + '</b><small>' + esc(model.modelId || model.id) + '</small></span>' +
+              '<span>' + modelTypeTag(model.type) + '</span>' +
+              '<span class="provider-model-caps">' + ((model.capabilities || []).length ? model.capabilities.map((cap) => '<span class="mini-tag">' + esc(cap) + '</span>').join('') : '<span class="muted">—</span>') + '</span>' +
+              '<span class="ta-right muted">' + esc(model.context || tokenLabel(model.contextWindow)) + '</span>' +
+              '<span class="ta-right"><button type="button" class="icon-action" data-action="edit-provider-model" data-id="' + model.id + '" title="模型设置">' + icon('sliders') + '</button></span>' +
+            '</div>'
+          ).join('') +
+        '</div>' :
+          '<div class="provider-model-empty">' +
+            icon('sparkles') +
+            '<b>还没有模型</b>' +
+            '<p>点击「同步模型」从供应商拉取可用模型，或手动添加未暴露的模型。</p>' +
+          '</div>') +
+      '</div>' +
+    '</section>';
+  }
+
+  function renderModelProviders(root) {
+    const list = providers();
+    if (!list.some((provider) => provider.id === state.providerId)) {
+      state.providerId = list[0] ? list[0].id : null;
+    }
+    const current = providerOf(state.providerId);
+    root.innerHTML =
+      pageHead('MODEL PROVIDER', '模型供应商', '接入 OpenAI 兼容端点，同步供应商模型后在「模型列表」中设置密级并发布给客户端。',
+        '<button type="button" class="btn btn-primary" data-action="new-provider">' + icon('plus') + '添加供应商</button>') +
+      (list.length ?
+        '<div class="provider-layout">' + providerNavHtml(current) + providerDetailHtml(current) + '</div>' :
+        '<section class="card"><div class="empty-state">' +
+          '<span class="empty-ico">' + icon('plug') + '</span>' +
+          '<h3>还没有模型供应商</h3>' +
+          '<p>当前仅支持 OpenAI 兼容端点，添加供应商后即可同步其模型。</p>' +
+          '<button type="button" class="btn btn-primary" style="margin-top:12px" data-action="new-provider">' + icon('plus') + '添加供应商</button>' +
+        '</div></section>');
+  }
+
+  function openProviderForm(id) {
+    const provider = id ? providerOf(id) : null;
+    openForm({
+      title: provider ? '编辑供应商' : '添加供应商',
+      sub: '当前仅支持 OpenAI 兼容端点，请求地址为「Base URL + /chat/completions」。',
+      submitText: provider ? '保存修改' : '确认添加',
+      fields: [
+        { name: 'name', label: '供应商名称', required: true, wide: true, placeholder: '例如：内部大模型网关' },
+        { name: 'baseUrl', label: 'Base URL', required: true, wide: true, placeholder: 'https://api.example.com/v1', help: '填写到 /v1 即可，系统自动补全 /chat/completions' },
+        { name: 'apiKey', label: 'API 密钥', required: !provider, wide: true, placeholder: 'sk-...', help: '密钥仅保存在平台侧，客户端不可见' },
+        { name: 'desc', label: '说明', type: 'textarea', rows: 2, wide: true, placeholder: '选填，用于标注该供应商的用途' }
+      ],
+      values: provider || { name: '', baseUrl: '', apiKey: '', desc: '' },
+      onSubmit: function (values) {
+        const baseUrl = String(values.baseUrl || '').trim().replace(/\/+$/, '');
+        if (!values.name.trim()) return false;
+        if (provider) {
+          provider.name = values.name.trim();
+          provider.baseUrl = baseUrl;
+          if (values.apiKey) provider.apiKey = values.apiKey.trim();
+          provider.desc = values.desc || '';
+        } else {
+          const created = {
+            id: 'prov-' + Date.now(),
+            name: values.name.trim(),
+            baseUrl: baseUrl,
+            apiKey: String(values.apiKey || '').trim(),
+            desc: values.desc || '',
+            status: '启用',
+            syncedAt: '',
+            createdAt: nowStamp()
+          };
+          providers().push(created);
+          state.providerId = created.id;
+        }
+        Store.save();
+        writeAudit('模型管理', provider ? '编辑' : '新增', values.name.trim(), '模型供应商');
+        renderModelProviders($('#view-root'));
+        refreshNavCounts();
+        toast(provider ? '供应商已更新' : '供应商已添加，请同步模型');
+        return true;
+      }
+    });
+  }
+
+  function toggleProvider(id) {
+    const provider = providerOf(id);
+    if (!provider) return;
+    provider.status = provider.status === '启用' ? '停用' : '启用';
+    Store.save();
+    renderModelProviders($('#view-root'));
+    toast('供应商 ' + provider.name + ' 已' + provider.status + (provider.status === '停用' ? '，客户端将无法使用其模型' : ''));
+  }
+
+  function deleteProvider(id) {
+    const provider = providerOf(id);
+    if (!provider) return;
+    const count = providerModels(id).length;
+    askConfirm('删除供应商', '确定删除供应商《' + provider.name + '》吗？' + (count ? '其下 ' + count + ' 个模型将一并移除。' : ''), () => {
+      DB.models = (DB.models || []).filter((model) => model.providerId !== id);
+      DB.modelProviders = providers().filter((item) => item.id !== id);
+      if (state.providerId === id) state.providerId = null;
+      Store.save();
+      writeAudit('模型管理', '删除', provider.name, '删除模型供应商');
+      renderModelProviders($('#view-root'));
+      refreshNavCounts();
+      toast('供应商已删除');
+    }, { warn: '客户端将立即无法调用该供应商的模型。' });
+  }
+
+  function selectProvider(id) {
+    state.providerId = id;
+    state.providerReveal = '';
+    renderModelProviders($('#view-root'));
+  }
+
+  function revealProviderKey(id) {
+    state.providerReveal = state.providerReveal === id ? '' : id;
+    renderModelProviders($('#view-root'));
+  }
+
+  function copyProviderKey(id) {
+    const provider = providerOf(id);
+    if (!provider) return;
+    const text = provider.apiKey || '';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => toast('密钥已复制到剪贴板'), () => toast('复制失败，请手动选择密钥文本'));
+    } else {
+      toast('密钥：' + text);
+    }
+  }
+
+  /* ------------------------------ 抽屉 ------------------------------ */
+  function openDrawer(mode, providerId, modelId) {
+    state.drawerMode = mode;
+    state.drawerProviderId = providerId || '';
+    state.drawerModelId = modelId || '';
+    if (mode === 'model') {
+      state.drawerDraft = drawerModelDraft(providerId, modelId);
+    }
+    paintDrawer();
+    openDialog($('#drawer'));
+  }
+
+  function closeDrawer() {
+    closeDialog($('#drawer'));
+    clearTimeout(state.syncTimer);
+    state.drawerMode = '';
+    state.drawerProviderId = '';
+    state.drawerModelId = '';
+    state.drawerDraft = null;
+    state.syncLoading = false;
+    state.syncQuery = '';
+    state.syncType = 'all';
+    state.syncSelected = new Set();
+  }
+
+  function paintDrawer() {
+    const drawer = $('#drawer');
+    if (!drawer) return;
+    if (state.drawerMode === 'sync') paintSyncDrawer();
+    else if (state.drawerMode === 'model') paintModelDrawer();
+    else { closeDialog(drawer); return; }
+    drawer.dataset.mode = state.drawerMode;
+  }
+
+  /* ---------------------------- 同步模型抽屉 ---------------------------- */
+  function syncCandidates(provider) {
+    const synced = new Set(providerModels(provider.id).map((model) => model.modelId || model.id));
+    const query = state.syncQuery.trim().toLowerCase();
+    return REMOTE_CATALOG.filter((item) => {
+      if (synced.has(item.modelId)) return false;
+      if (state.syncType !== 'all' && item.type !== state.syncType) return false;
+      if (query && !(item.name + item.modelId).toLowerCase().includes(query)) return false;
+      return true;
+    });
+  }
+
+  function syncRowsHtml(provider) {
+    if (state.syncLoading) {
+      return '<div class="sync-loading"><span class="spinner"></span><b>正在读取供应商模型列表…</b><small>GET ' + esc(provider.baseUrl) + '/models</small></div>';
+    }
+    const rows = syncCandidates(provider);
+    if (!rows.length) {
+      return '<div class="sync-empty">' + icon('check-circle') + '<b>没有可同步的模型</b><p>该供应商的模型已全部同步，或当前筛选条件下没有匹配项。</p></div>';
+    }
+    return rows.map((item) => {
+      const checked = state.syncSelected.has(item.modelId);
+      return '<label class="sync-row">' +
+        '<input type="checkbox" data-catalog-id="' + esc(item.modelId) + '"' + (checked ? ' checked' : '') + '>' +
+        '<span class="sync-row-main"><b>' + esc(item.name) + '</b><small>' + esc(item.modelId) + '</small></span>' +
+        '<span class="sync-row-meta">' + modelTypeTag(item.type) + '<span class="mini-tag">' + tokenLabel(item.contextWindow) + '</span></span>' +
+      '</label>';
+    }).join('');
+  }
+
+  function paintSyncDrawer() {
+    const provider = providerOf(state.drawerProviderId);
+    if (!provider) { closeDrawer(); return; }
+    const candidates = syncCandidates(provider);
+    const selected = state.syncSelected.size;
+    $('#drawer-title').textContent = '同步模型';
+    $('#drawer-sub').textContent = '从「' + provider.name + '」拉取可用模型，同步后可在模型列表发布。';
+    const allChecked = candidates.length > 0 && candidates.every((item) => state.syncSelected.has(item.modelId));
+    $('#drawer-body').innerHTML =
+      '<div class="sync-toolbar">' +
+        '<label class="search-box">' + icon('search') +
+          '<input type="search" id="sync-search" placeholder="搜索模型名称或 ID" value="' + esc(state.syncQuery) + '" spellcheck="false">' +
+        '</label>' +
+        '<span class="select-wrap"><select id="sync-type">' +
+          ['all'].concat(MODEL_TYPES).map((type) =>
+            '<option value="' + type + '"' + (state.syncType === type ? ' selected' : '') + '>' + (type === 'all' ? '全部类型' : type) + '</option>'
+          ).join('') +
+        '</select></span>' +
+      '</div>' +
+      '<div class="sync-bar">' +
+        '<label class="sync-all"><input type="checkbox" id="sync-all"' + (allChecked ? ' checked' : '') + '>全选当前 ' + candidates.length + ' 个模型</label>' +
+        '<span class="muted">已选 <b>' + selected + '</b> 个</span>' +
+      '</div>' +
+      '<div class="sync-list">' + syncRowsHtml(provider) + '</div>';
+    const foot = $('#drawer-foot');
+    foot.innerHTML =
+      '<span class="form-hint">同步仅拉取模型清单，密级在「模型列表」发布时设置</span>' +
+      '<div class="foot-actions">' +
+        '<button type="button" class="btn" data-action="close-drawer">取消</button>' +
+        '<button type="button" class="btn btn-primary" data-action="run-sync"' + (state.syncLoading || !selected ? ' disabled' : '') + '>同步 ' + (selected || 0) + ' 个模型</button>' +
+      '</div>';
+  }
+
+  function openSyncDrawer(id) {
+    if (id) state.providerId = id;
+    const provider = providerOf(state.providerId);
+    if (!provider) { toast('请先添加模型供应商'); return; }
+    state.syncSelected = new Set();
+    state.syncQuery = '';
+    state.syncType = 'all';
+    state.syncLoading = false;
+    openDrawer('sync', provider.id, '');
+    /* 打开后模拟一次拉取，让抽屉有真实加载感 */
+    state.syncLoading = true;
+    paintSyncDrawer();
+    state.syncTimer = setTimeout(() => {
+      state.syncLoading = false;
+      if (state.drawerMode === 'sync') paintSyncDrawer();
+    }, 700);
+  }
+
+  function openProviderModelDrawer(providerId, modelId) {
+    openDrawer('model', providerId, modelId);
+  }
+
+  function toggleCatalogModel(id, checked) {
+    if (checked) state.syncSelected.add(id);
+    else state.syncSelected.delete(id);
+    const provider = providerOf(state.drawerProviderId);
+    if (provider) paintSyncDrawer();
+  }
+
+  function toggleCatalogAll(checked) {
+    const provider = providerOf(state.drawerProviderId);
+    if (!provider) return;
+    if (checked) syncCandidates(provider).forEach((item) => state.syncSelected.add(item.modelId));
+    else state.syncSelected = new Set();
+    paintSyncDrawer();
+  }
+
+  function runSync() {
+    const provider = providerOf(state.drawerProviderId);
+    if (!provider || !state.syncSelected.size) return;
+    const picked = REMOTE_CATALOG.filter((item) => state.syncSelected.has(item.modelId));
+    picked.forEach((item) => {
+      DB.models.push({
+        id: 'm-' + Date.now() + '-' + Math.random().toString(16).slice(2, 6),
+        modelId: item.modelId,
+        name: item.name,
+        provider: provider.name,
+        providerId: provider.id,
+        group: 'default',
+        type: item.type,
+        capabilities: item.capabilities.slice(),
+        modalities: item.modalities.slice(),
+        context: tokenLabel(item.contextWindow),
+        contextWindow: item.contextWindow,
+        maxInput: item.contextWindow,
+        maxOutput: item.maxOutput,
+        level: 'L2',
+        status: '启用',
+        published: false,
+        isDefault: false,
+        desc: '来自 ' + provider.name + ' 的同步模型'
+      });
+    });
+    provider.syncedAt = nowStamp();
+    state.syncSelected = new Set();
+    Store.save();
+    writeAudit('模型管理', '同步', provider.name, '同步模型 ' + picked.length + ' 个');
+    paintSyncDrawer();
+    if (state.view === 'model-providers') renderModelProviders($('#view-root'));
+    refreshNavCounts();
+    toast('已同步 ' + picked.length + ' 个模型，可在模型列表设置密级并发布');
+  }
+
+  /* ---------------------------- 模型配置抽屉 ---------------------------- */
+  function drawerModelDraft(providerId, modelId) {
+    const existing = modelId ? (DB.models || []).find((model) => model.id === modelId) : null;
+    if (existing) {
+      return {
+        name: existing.name,
+        modelId: existing.modelId || existing.id,
+        type: existing.type || '文本',
+        capabilities: (existing.capabilities || []).slice(),
+        modalities: (existing.modalities || []).slice(),
+        contextWindow: existing.contextWindow || 128000,
+        maxInput: existing.maxInput || existing.contextWindow || 128000,
+        maxOutput: existing.maxOutput || 16384,
+        isNew: false
+      };
+    }
+    return {
+      name: '',
+      modelId: '',
+      type: '文本',
+      capabilities: ['工具'],
+      modalities: [],
+      contextWindow: 128000,
+      maxInput: 128000,
+      maxOutput: 16384,
+      isNew: true
+    };
+  }
+
+  function segRow(seg, options, active) {
+    return '<div class="seg-row">' + options.map((option) =>
+      '<button type="button" class="seg-btn' + (active.indexOf(option) >= 0 ? ' is-on' : '') + '" data-action="seg-pick" data-seg="' + seg + '" data-value="' + esc(option) + '">' + esc(option) + '</button>'
+    ).join('') + '</div>';
+  }
+
+  function paintModelDrawer() {
+    const draft = state.drawerDraft;
+    const provider = providerOf(state.drawerProviderId);
+    if (!draft) { closeDrawer(); return; }
+    $('#drawer-title').textContent = draft.isNew ? '添加模型' : '模型设置';
+    $('#drawer-sub').textContent = (provider ? provider.name + ' · ' : '') + (draft.isNew ? '手动添加供应商未暴露的模型' : '调整模型参数，保存后立即生效');
+    $('#drawer-body').innerHTML =
+      '<label class="drawer-field"><span>模型名称 <i>*</i></span>' +
+        '<input class="drawer-input" id="dm-name" value="' + esc(draft.name) + '" placeholder="例如：GPT-4o">' +
+      '</label>' +
+      '<label class="drawer-field"><span>模型 ID</span>' +
+        '<input class="drawer-input" id="dm-modelid" value="' + esc(draft.modelId) + '" placeholder="例如：gpt-4o">' +
+        '<small>调用接口时使用的 model 参数值</small>' +
+      '</label>' +
+      '<div class="drawer-field"><span>模型类型</span>' + segRow('type', MODEL_TYPES, [draft.type]) + '</div>' +
+      '<div class="drawer-field"><span>模型能力</span>' + segRow('cap', MODEL_CAPS, draft.capabilities) + '<small>可多选</small></div>' +
+      '<div class="drawer-field"><span>输入模态</span>' + segRow('mod', MODEL_MODALITIES, draft.modalities) + '<small>可多选，不选表示仅支持纯文本</small></div>' +
+      '<div class="drawer-field"><span>上下文窗口</span>' +
+        '<div class="token-row">' +
+          '<input class="drawer-input" id="dm-context" type="number" min="1" value="' + esc(draft.contextWindow) + '">' +
+          '<span class="token-unit">Token</span>' +
+        '</div>' +
+        '<div class="preset-row">' + TOKEN_PRESETS.map((preset) =>
+          '<button type="button" class="preset-btn' + (Number(draft.contextWindow) === preset ? ' is-on' : '') + '" data-action="preset-token" data-value="' + preset + '">' + tokenLabel(preset) + '</button>'
+        ).join('') + '</div>' +
+      '</div>' +
+      '<div class="drawer-field"><span>最大输入 Token</span>' +
+        '<div class="token-row"><input class="drawer-input" id="dm-input" type="number" min="1" value="' + esc(draft.maxInput) + '"><span class="token-unit">Token</span></div>' +
+      '</div>' +
+      '<div class="drawer-field"><span>最大输出 Token</span>' +
+        '<div class="token-row"><input class="drawer-input" id="dm-output" type="number" min="1" value="' + esc(draft.maxOutput) + '"><span class="token-unit">Token</span></div>' +
+      '</div>';
+    $('#drawer-foot').innerHTML =
+      '<span class="form-hint">模型参数用于客户端上下文裁剪与计费估算</span>' +
+      '<div class="foot-actions">' +
+        '<button type="button" class="btn" data-action="close-drawer">取消</button>' +
+        '<button type="button" class="btn btn-primary" data-action="save-drawer">保存</button>' +
+      '</div>';
+  }
+
+  function captureDrawerInputs() {
+    const draft = state.drawerDraft;
+    if (!draft) return;
+    const name = $('#dm-name');
+    if (name) draft.name = name.value;
+    const mid = $('#dm-modelid');
+    if (mid) draft.modelId = mid.value;
+    const ctx = $('#dm-context');
+    if (ctx && ctx.value) draft.contextWindow = Number(ctx.value);
+    const inp = $('#dm-input');
+    if (inp && inp.value) draft.maxInput = Number(inp.value);
+    const out = $('#dm-output');
+    if (out && out.value) draft.maxOutput = Number(out.value);
+  }
+
+  function segPick(seg, value) {
+    const draft = state.drawerDraft;
+    if (!draft) return;
+    captureDrawerInputs();
+    if (seg === 'type') {
+      draft.type = value;
+    } else if (seg === 'cap') {
+      const index = draft.capabilities.indexOf(value);
+      if (index >= 0) draft.capabilities.splice(index, 1);
+      else draft.capabilities.push(value);
+    } else if (seg === 'mod') {
+      const index = draft.modalities.indexOf(value);
+      if (index >= 0) draft.modalities.splice(index, 1);
+      else draft.modalities.push(value);
+    }
+    paintModelDrawer();
+  }
+
+  function applyTokenPreset(value) {
+    const draft = state.drawerDraft;
+    if (!draft) return;
+    captureDrawerInputs();
+    draft.contextWindow = Number(value);
+    draft.maxInput = Number(value);
+    draft.maxOutput = Math.min(Number(value), 32768);
+    paintModelDrawer();
+  }
+
+  function saveDrawerModel() {
+    const draft = state.drawerDraft;
+    if (!draft) return;
+    const name = ($('#dm-name') || {}).value ? $('#dm-name').value.trim() : '';
+    if (!name) { toast('请填写模型名称'); const node = $('#dm-name'); if (node) node.focus(); return; }
+    const provider = providerOf(state.drawerProviderId);
+    const modelIdInput = $('#dm-modelid');
+    draft.modelId = modelIdInput ? modelIdInput.value.trim() : draft.modelId;
+    draft.contextWindow = Number(($('#dm-context') || {}).value) || draft.contextWindow;
+    draft.maxInput = Number(($('#dm-input') || {}).value) || draft.contextWindow;
+    draft.maxOutput = Number(($('#dm-output') || {}).value) || draft.maxOutput;
+    const target = (DB.models || []).find((item) => item.id === state.drawerModelId);
+    if (target) {
+      target.name = name;
+      target.modelId = draft.modelId || target.modelId;
+      target.type = draft.type;
+      target.capabilities = draft.capabilities.slice();
+      target.modalities = draft.modalities.slice();
+      target.context = tokenLabel(draft.contextWindow);
+      target.contextWindow = draft.contextWindow;
+      target.maxInput = draft.maxInput;
+      target.maxOutput = draft.maxOutput;
+      toast('模型参数已保存');
+    } else {
+      DB.models.push({
+        id: 'm-' + Date.now(),
+        modelId: draft.modelId || ('custom-' + Date.now()),
+        name: name,
+        provider: provider ? provider.name : 'UWork 自研',
+        providerId: provider ? provider.id : null,
+        group: 'default',
+        type: draft.type,
+        capabilities: draft.capabilities.slice(),
+        modalities: draft.modalities.slice(),
+        context: tokenLabel(draft.contextWindow),
+        contextWindow: draft.contextWindow,
+        maxInput: draft.maxInput,
+        maxOutput: draft.maxOutput,
+        level: 'L2',
+        status: '启用',
+        published: false,
+        isDefault: false,
+        desc: provider ? '来自 ' + provider.name + ' 的手动添加模型' : ''
+      });
+      toast('模型已添加');
+    }
+    Store.save();
+    writeAudit('模型管理', target ? '编辑' : '新增', name, '供应商模型参数');
+    closeDrawer();
+    renderModelProviders($('#view-root'));
+    refreshNavCounts();
+  }
+
+  /* ------------------------------ 模型列表 ------------------------------ */
+  function renderModelList(root) {
+    const models = DB.models || [];
+    const published = models.filter((model) => model.published).length;
+    const providersCount = providers().length;
     const defaultModel = models.find((model) => model.isDefault);
     root.innerHTML =
-      pageHead('MODEL', '模型管理', '维护客户端可使用的模型与默认模型。模型按密级开放，用户只能看到自己密级及以下的模型。',
+      pageHead('MODEL', '模型列表', '汇总所有供应商模型，设置密级并发布。用户只能看到自己密级及以下的模型。',
         '<button type="button" class="btn btn-primary" data-action="new-model">' + icon('plus') + '新增模型</button>') +
       statGrid([
         { label: '模型总数', value: models.length, icon: 'cpu', tone: 'tone-blue' },
-        { label: '已启用', value: enabled, icon: 'check-circle', tone: 'tone-emerald' },
-        { label: '秘密及以上', value: high, icon: 'lock', tone: 'tone-amber' },
-        { label: '当前默认', value: defaultModel ? defaultModel.name : '未设置', icon: 'sparkles', tone: 'tone-violet' }
+        { label: '已发布', value: published, icon: 'check-circle', tone: 'tone-emerald' },
+        { label: '模型供应商', value: providersCount, icon: 'server', tone: 'tone-violet' },
+        { label: '当前默认', value: defaultModel ? defaultModel.name : '未设置', icon: 'sparkles', tone: 'tone-amber' }
       ]) +
       '<div class="filter-card">' +
-        '<label class="filter-item"><span>模型</span>' + searchBox('model-search', '搜索模型名称、提供商或说明', state.modelQuery) + '</label>' +
-        selectFilter('状态', 'model-status', '<option value="all"' + (state.modelStatus === 'all' ? ' selected' : '') + '>全部状态</option>' +
-          '<option value="启用"' + (state.modelStatus === '启用' ? ' selected' : '') + '>启用</option>' +
-          '<option value="停用"' + (state.modelStatus === '停用' ? ' selected' : '') + '>停用</option>') +
+        '<label class="filter-item"><span>模型</span>' + searchBox('model-search', '搜索模型名称、模型 ID 或供应商', state.modelQuery) + '</label>' +
+        selectFilter('供应商', 'model-provider', '<option value="all"' + (state.modelProvider === 'all' ? ' selected' : '') + '>全部供应商</option>' +
+          '<option value="none"' + (state.modelProvider === 'none' ? ' selected' : '') + '>平台内置</option>' +
+          providers().map((provider) => '<option value="' + provider.id + '"' + (state.modelProvider === provider.id ? ' selected' : '') + '>' + esc(provider.name) + '</option>').join('')) +
+        selectFilter('发布状态', 'model-publish', '<option value="all"' + (state.modelPublish === 'all' ? ' selected' : '') + '>全部状态</option>' +
+          '<option value="yes"' + (state.modelPublish === 'yes' ? ' selected' : '') + '>已发布</option>' +
+          '<option value="no"' + (state.modelPublish === 'no' ? ' selected' : '') + '>未发布</option>') +
+        '<div class="filter-actions"><button type="button" class="btn" data-action="reset-filter" data-target="model">重置</button></div>' +
       '</div>' +
       '<section class="card">' +
-        '<div class="card-head"><div><h2>模型列表</h2><p>停用或删除后，客户端将不再展示该模型</p></div><span class="tag tag-blue">' + icon('shield') + '密级准入</span></div>' +
-        '<div class="table-wrap"><table class="admin-table"><thead><tr><th>模型名称</th><th>提供商</th><th>上下文</th><th>数据密级</th><th>状态</th><th>默认</th><th>操作</th></tr></thead><tbody id="model-tbody"></tbody></table></div>' +
+        '<div class="card-head"><div><h2>全部模型</h2><p>发布时需单独设置模型密级，客户端按密级准入</p></div><span class="tag tag-blue">' + icon('shield') + '密级准入</span></div>' +
+        '<div class="table-wrap"><table class="admin-table"><thead><tr><th>模型</th><th>供应商</th><th>上下文</th><th>模型密级</th><th>发布状态</th><th>默认</th><th>操作</th></tr></thead><tbody id="model-tbody"></tbody></table></div>' +
         tableFooter('model-total', models.length) +
       '</section>';
     paintModelRows();
@@ -1308,73 +1940,111 @@
     const tbody = $('#model-tbody');
     if (!tbody) return;
     const query = state.modelQuery.trim().toLowerCase();
-    let list = DB.models.slice();
-    if (state.modelStatus !== 'all') list = list.filter((model) => model.status === state.modelStatus);
-    if (query) list = list.filter((model) => (model.name + model.provider + model.desc).toLowerCase().includes(query));
+    let list = (DB.models || []).slice();
+    if (state.modelProvider === 'none') list = list.filter((model) => !model.providerId);
+    else if (state.modelProvider !== 'all') list = list.filter((model) => model.providerId === state.modelProvider);
+    if (state.modelPublish === 'yes') list = list.filter((model) => model.published);
+    else if (state.modelPublish === 'no') list = list.filter((model) => !model.published);
+    if (query) {
+      list = list.filter((model) => ((model.name || '') + ' ' + (model.modelId || '') + ' ' + providerNameOf(model)).toLowerCase().includes(query));
+    }
     tbody.innerHTML = list.length ? list.map((model) =>
       '<tr>' +
-        '<td><div class="cell-main"><span class="cell-ico tone-blue">' + icon('cpu') + '</span><span class="cell-copy"><b>' + esc(model.name) + '</b><small>' + esc(model.desc) + '</small></span></div></td>' +
-        '<td><span class="muted">' + esc(model.provider) + '</span></td>' +
-        '<td><span class="tag">' + esc(model.context) + '</span></td>' +
-        '<td>' + levelBadge(model.level) + '</td>' +
-        '<td>' + statusBadge(model.status) + '</td>' +
-        '<td>' + (model.isDefault ? '<span class="tag tag-green">默认</span>' : '<button type="button" class="link-action" data-action="default-model" data-id="' + model.id + '">设为默认</button>') + '</td>' +
+        '<td><div class="cell-main"><span class="cell-ico tone-blue">' + icon('cpu') + '</span><span class="cell-copy"><b>' + esc(model.name) + '</b><small>' + esc(model.modelId || model.id) + '</small></span></div></td>' +
+        '<td><span class="muted">' + esc(providerNameOf(model)) + '</span></td>' +
+        '<td><span class="tag">' + esc(model.context || tokenLabel(model.contextWindow)) + '</span></td>' +
+        '<td>' + (model.published ? levelBadge(model.level) : '<span class="muted">未设置</span>') + '</td>' +
+        '<td>' + (model.published ? '<span class="status is-on">已发布</span>' : '<span class="status is-off">未发布</span>') + '</td>' +
+        '<td>' + (model.isDefault ? '<span class="tag tag-green">默认</span>' :
+          (model.published ? '<button type="button" class="link-action" data-action="default-model" data-id="' + model.id + '">设为默认</button>' : '<span class="muted">—</span>')) + '</td>' +
         '<td><div class="row-actions">' +
-          '<button type="button" class="link-action" data-action="toggle-model" data-id="' + model.id + '">' + (model.status === '启用' ? '停用' : '启用') + '</button>' +
-          '<button type="button" class="icon-action" data-action="edit-model" data-id="' + model.id + '" title="编辑">' + icon('edit') + '</button>' +
+          (model.published ?
+            '<button type="button" class="link-action" data-action="model-level" data-id="' + model.id + '">调整密级</button>' +
+            '<button type="button" class="link-action" data-action="unpublish-model" data-id="' + model.id + '">取消发布</button>' :
+            '<button type="button" class="btn btn-sm btn-primary" data-action="publish-model" data-id="' + model.id + '">' + icon('upload') + '发布</button>') +
+          '<button type="button" class="icon-action" data-action="edit-model" data-id="' + model.id + '" title="编辑参数">' + icon('edit') + '</button>' +
           '<button type="button" class="icon-action is-danger" data-action="delete-model" data-id="' + model.id + '" title="删除">' + icon('trash') + '</button>' +
         '</div></td>' +
       '</tr>'
-    ).join('') : emptyTableRow(7, '没有匹配的模型。');
+    ).join('') : emptyTableRow(7, '没有匹配的模型，可先在「模型供应商」中同步模型。');
     const total = $('#model-total');
     if (total) total.textContent = list.length;
   }
 
-  function openModelForm(id) {
-    const model = id ? DB.models.find((item) => item.id === id) : null;
+  function openPublishModel(id) {
+    const model = (DB.models || []).find((item) => item.id === id);
+    if (!model) return;
     openForm({
-      title: model ? '编辑模型' : '新增模型',
-      sub: '模型将同步到客户端模型选择器，并按数据密级过滤。',
-      submitText: model ? '保存修改' : '确认新增',
+      title: '发布模型',
+      sub: '发布后客户端可见，需单独设置模型密级；用户密级需≥模型密级才能使用。',
+      submitText: '确认发布',
       fields: [
-        { name: 'name', label: '模型名称', required: true, wide: true, placeholder: '例如：UWork-1.5-Pro' },
-        { name: 'provider', label: '提供商', placeholder: '例如：UWork 自研 / 本地部署' },
-        { name: 'context', label: '上下文长度', placeholder: '例如：128K' },
-        { name: 'level', label: '数据密级', type: 'select', options: LEVELS.map((level) => ({ value: level.code, label: level.name + '级' })) },
-        { name: 'status', label: '状态', type: 'select', options: ['启用', '停用'] },
-        { name: 'desc', label: '说明', type: 'textarea', wide: true, rows: 3, placeholder: '描述模型适用场景' }
+        { name: 'level', label: '模型密级', type: 'select', required: true, options: LEVELS.map((level) => ({ value: level.code, label: level.name + '级' })) },
+        { name: 'note', label: '发布说明', type: 'textarea', rows: 2, wide: true, placeholder: '选填，用于记录本次发布原因' }
       ],
-      values: model || { provider: 'UWork 自研', context: '128K', level: 'L2', status: '启用' },
+      values: { level: model.level || 'L2', note: '' },
       onSubmit: function (values) {
-        if (model) {
-          model.name = values.name;
-          model.provider = values.provider || 'UWork 自研';
-          model.context = values.context || '128K';
-          model.level = values.level;
-          model.status = values.status;
-          model.desc = values.desc || '';
-        } else {
-          DB.models.push({
-            id: 'model-' + Date.now(),
-            name: values.name,
-            provider: values.provider || 'UWork 自研',
-            context: values.context || '128K',
-            level: values.level,
-            status: values.status,
-            isDefault: false,
-            desc: values.desc || ''
-          });
-        }
+        model.published = true;
+        model.level = values.level;
+        model.status = '启用';
+        if (values.note) model.desc = values.note;
         Store.save();
-        renderModels($('#view-root'));
-        toast(model ? '模型已更新' : '模型已新增');
+        writeAudit('模型管理', '发布', model.name, '模型密级 ' + values.level);
+        renderModelList($('#view-root'));
+        if (state.view === 'model-providers') renderModelProviders($('#view-root'));
+        toast('模型「' + model.name + '」已发布给客户端，密级 ' + values.level);
         return true;
       }
     });
   }
 
+  function openModelLevel(id) {
+    const model = (DB.models || []).find((item) => item.id === id);
+    if (!model) return;
+    openForm({
+      title: '调整模型密级',
+      sub: '修改后客户端会立即按新密级过滤可见范围。',
+      submitText: '保存密级',
+      fields: [
+        { name: 'level', label: '模型密级', type: 'select', required: true, options: LEVELS.map((level) => ({ value: level.code, label: level.name + '级' })) }
+      ],
+      values: { level: model.level || 'L2' },
+      onSubmit: function (values) {
+        model.level = values.level;
+        Store.save();
+        writeAudit('模型管理', '密级调整', model.name, '模型密级 ' + values.level);
+        renderModelList($('#view-root'));
+        toast('密级已调整为 ' + values.level);
+        return true;
+      }
+    });
+  }
+
+  function unpublishModel(id) {
+    const model = (DB.models || []).find((item) => item.id === id);
+    if (!model) return;
+    askConfirm('取消发布', '确定取消发布模型《' + model.name + '》吗？客户端将立即不可见。', () => {
+      model.published = false;
+      model.isDefault = false;
+      Store.save();
+      writeAudit('模型管理', '取消发布', model.name, '');
+      renderModelList($('#view-root'));
+      toast('模型已取消发布');
+    });
+  }
+
+  function setDefaultModel(id) {
+    const model = (DB.models || []).find((item) => item.id === id);
+    if (!model) return;
+    if (!model.published) { toast('请先发布该模型'); return; }
+    (DB.models || []).forEach((item) => { item.isDefault = item.id === id; });
+    Store.save();
+    renderModelList($('#view-root'));
+    toast('已将 ' + model.name + ' 设为默认模型');
+  }
+
   function toggleModel(id) {
-    const model = DB.models.find((item) => item.id === id);
+    const model = (DB.models || []).find((item) => item.id === id);
     if (!model) return;
     model.status = model.status === '启用' ? '停用' : '启用';
     Store.save();
@@ -1382,29 +2052,22 @@
     toast('模型 ' + model.name + ' 已' + model.status);
   }
 
-  function setDefaultModel(id) {
-    const model = DB.models.find((item) => item.id === id);
-    if (!model) return;
-    DB.models.forEach((item) => { item.isDefault = item.id === id; });
-    if (model.status !== '启用') model.status = '启用';
-    Store.save();
-    renderModels($('#view-root'));
-    toast('已将 ' + model.name + ' 设为默认模型');
-  }
-
   function deleteModel(id) {
-    const model = DB.models.find((item) => item.id === id);
+    const model = (DB.models || []).find((item) => item.id === id);
     if (!model) return;
-    askConfirm('删除模型', '确定删除模型《' + model.name + '》吗？客户端将立即不可用。', () => {
-      DB.models = DB.models.filter((item) => item.id !== id);
+    askConfirm('删除模型', '确定删除模型《' + model.name + '》吗？删除后供应商模型清单同步移除。', () => {
+      DB.models = (DB.models || []).filter((item) => item.id !== id);
       if (model.isDefault && DB.models.length) DB.models[0].isDefault = true;
       Store.save();
-      renderModels($('#view-root'));
+      writeAudit('模型管理', '删除', model.name, '');
+      if (state.view === 'model-providers') renderModelProviders($('#view-root'));
+      else renderModelList($('#view-root'));
+      refreshNavCounts();
       toast('模型已删除');
     });
   }
 
-  /* ============================== 技能管理 ============================== */
+/* ============================== 技能管理 ============================== */
   function renderSkills(root) {
     const skills = DB.skills;
     const enabled = skills.filter((item) => item.status === '启用').length;
@@ -3539,6 +4202,14 @@
       state.agentTab = params.get('tab') === 'user' ? 'user' : 'dept';
       renderAgentPerms($('#view-root'));
     }
+    if (view === 'model-providers' && params.get('provider')) {
+      state.providerId = params.get('provider');
+      renderModelProviders($('#view-root'));
+    }
+    if (view === 'model-providers' && params.get('dialog') === 'provider') setTimeout(() => openProviderForm(), 120);
+    if (view === 'model-providers' && params.get('dialog') === 'sync') setTimeout(() => openSyncDrawer(), 160);
+    if (view === 'model-list' && params.get('dialog') === 'publish') setTimeout(() => openPublishModel(params.get('model') || params.get('id')), 160);
+    if (params.get('model-nav') === 'closed') setModelNavOpen(false);
     if (params.get('dialog') === 'level') setTimeout(() => openLevelForm(), 120);
     if (params.get('dialog') === 'upload') {
       setTimeout(() => {
@@ -3613,6 +4284,7 @@
       else if (id === 'doc-search') { state.docQuery = value; paintKbDocs(); }
       else if (id === 'tpl-search') { state.tplQuery = value; paintTplRows(); }
       else if (id === 'model-search') { state.modelQuery = value; paintModelRows(); }
+      else if (id === 'sync-search') { state.syncQuery = value; paintSyncDrawer(); }
       else if (id === 'skill-search') { state.skillQuery = value; paintSkillRows(); }
       else if (id === 'connector-search') { state.connectorQuery = value; paintConnectorRows(); }
       else if (id === 'release-search') { state.releaseQuery = value; paintReleaseRows(); }
@@ -3679,6 +4351,13 @@
       if (id === 'kb-level') { state.kbLevel = event.target.value; paintKbRows(); }
       else if (id === 'doc-status') { state.docStatus = event.target.value; paintKbDocs(); }
       else if (id === 'model-status') { state.modelStatus = event.target.value; paintModelRows(); }
+      else if (id === 'model-provider') { state.modelProvider = event.target.value; paintModelRows(); }
+      else if (id === 'model-publish') { state.modelPublish = event.target.value; paintModelRows(); }
+      else if (id === 'sync-type') { state.syncType = event.target.value; paintSyncDrawer(); }
+      else if (id === 'sync-all') { toggleCatalogAll(event.target.checked); }
+      else if (event.target.dataset && event.target.dataset.catalogId) {
+        toggleCatalogModel(event.target.dataset.catalogId, event.target.checked);
+      }
       else if (id === 'release-status') { state.releaseStatus = event.target.value; paintReleaseRows(); }
       else if (id === 'user-level') { state.userLevel = event.target.value; paintUserRows(); }
       else if (id === 'user-status') { state.userStatus = event.target.value; paintUserRows(); }
@@ -3743,7 +4422,9 @@
 
     $$('dialog').forEach((dialog) => {
       dialog.addEventListener('click', (event) => {
-        if (event.target === dialog) dialog.close();
+        if (event.target !== dialog) return;
+        if (dialog.id === 'drawer') closeDrawer();
+        else dialog.close();
       });
     });
     $('#sidebar-scrim').addEventListener('click', closeSidebar);
@@ -3799,11 +4480,31 @@
       case 'edit-template': editTemplateForm(id); break;
       case 'download-template': toast('已开始下载模板（演示）'); break;
 
-      case 'new-model': openModelForm(); break;
-      case 'edit-model': openModelForm(id); break;
+      case 'new-model': openProviderModelDrawer(state.providerId, ''); break;
+      case 'edit-model': openProviderModelDrawer((DB.models.find((item) => item.id === id) || {}).providerId || state.providerId, id); break;
       case 'delete-model': deleteModel(id); break;
       case 'toggle-model': toggleModel(id); break;
       case 'default-model': setDefaultModel(id); break;
+      case 'publish-model': openPublishModel(id); break;
+      case 'unpublish-model': unpublishModel(id); break;
+      case 'model-level': openModelLevel(id); break;
+
+      case 'toggle-model-nav': toggleModelNav(); break;
+      case 'new-provider': openProviderForm(); break;
+      case 'edit-provider': openProviderForm(id); break;
+      case 'delete-provider': deleteProvider(id); break;
+      case 'toggle-provider': toggleProvider(id); break;
+      case 'select-provider': selectProvider(id); break;
+      case 'reveal-provider-key': revealProviderKey(id); break;
+      case 'copy-provider-key': copyProviderKey(id); break;
+      case 'open-sync': openSyncDrawer(id); break;
+      case 'add-provider-model': openProviderModelDrawer(id, ''); break;
+      case 'edit-provider-model': openProviderModelDrawer(state.providerId, id); break;
+      case 'close-drawer': closeDrawer(); break;
+      case 'run-sync': runSync(); break;
+      case 'save-drawer': saveDrawerModel(); break;
+      case 'seg-pick': segPick(el.dataset.seg, el.dataset.value); break;
+      case 'preset-token': applyTokenPreset(el.dataset.value); break;
 
       case 'agent-tab': state.agentTab = el.dataset.tab === 'user' ? 'user' : 'dept'; renderAgentPerms($('#view-root')); break;
       case 'pick-agent-dept': state.agentDept = id; renderAgentPerms($('#view-root')); break;
@@ -3874,6 +4575,7 @@
     else if (target === 'user') { state.userQuery = ''; state.userLevel = 'all'; state.userStatus = 'all'; renderUsers($('#view-root')); }
     else if (target === 'notice') { state.noticeQuery = ''; state.noticeStatus = 'all'; renderNotices($('#view-root')); }
     else if (target === 'audit') { state.auditQuery = ''; state.auditType = 'all'; state.auditAction = 'all'; renderAudit($('#view-root')); }
+    else if (target === 'model') { state.modelQuery = ''; state.modelProvider = 'all'; state.modelPublish = 'all'; state.modelStatus = 'all'; renderModelList($('#view-root')); }
     else toast('筛选已重置');
   }
 
