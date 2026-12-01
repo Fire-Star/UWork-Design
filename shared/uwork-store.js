@@ -5,7 +5,7 @@
  * - 所有可见性判断都通过 canSee(userLevel, itemLevel)
  */
 (function () {
-  const KEY = 'uwork.prototype.db.v3';
+  const KEY = 'uwork.prototype.db.v4';
 
   function deepClone(value) {
     if (value === undefined) return value;
@@ -127,6 +127,76 @@
     if (patched) save();
   })();
 
+  /**
+   * 兼容旧数据：知识库从「所属部门 + 负责人」升级为「可见范围 + 知识库管理员」。
+   * 旧的 dept 映射为可见范围中的部门，旧的 owners 映射为管理员。
+   */
+  (function migrateKbScope() {
+    let patched = false;
+    const deps = db.departments || [];
+    (db.knowledgeBases || []).forEach((kb) => {
+      if (!kb.scope || typeof kb.scope !== 'object') {
+        const dep = deps.find((item) => item.name === kb.dept);
+        kb.scope = { depts: dep ? [dep.id] : [], users: [] };
+        patched = true;
+      }
+      if (!Array.isArray(kb.admins)) {
+        if (Array.isArray(kb.owners)) kb.admins = kb.owners.slice();
+        else {
+          const matched = (db.users || []).find((user) => user.name === kb.owner);
+          kb.admins = matched ? [matched.id] : [];
+        }
+        patched = true;
+      }
+    });
+    if (patched) save();
+  })();
+
+  /**
+   * 兼容旧数据：模板目录从「所属部门」升级为「可见范围 + 数据密级 + 目录管理员」。
+   * 目录下模板的密级统一跟随目录，旧模板的密级按目录（或目录内最高密级）回填。
+   */
+  (function migrateTemplateFolders() {
+    const folders = Array.isArray(db.templateFolders) ? db.templateFolders : (db.templateFolders = []);
+    const templates = Array.isArray(db.templates) ? db.templates : (db.templates = []);
+    const presets = Array.isArray(seed.templateFolders) ? seed.templateFolders : [];
+    const presetById = new Map(presets.map((folder) => [folder.id, folder]));
+    let patched = false;
+
+    folders.forEach((folder) => {
+      const preset = presetById.get(folder.id);
+      if (!folder.scope || typeof folder.scope !== 'object') {
+        folder.scope = preset ? deepClone(preset.scope) : { depts: [], users: [] };
+        patched = true;
+      }
+      if (!folder.level) {
+        const levelsHere = templates.filter((template) => template.folder === folder.id)
+          .map((template) => template.level).filter(Boolean).sort((a, b) => String(b).localeCompare(String(a)));
+        folder.level = (preset && preset.level) || levelsHere[0] || 'L2';
+        patched = true;
+      }
+      if (!Array.isArray(folder.admins)) {
+        folder.admins = preset && Array.isArray(preset.admins) ? preset.admins.slice() : [];
+        patched = true;
+      }
+    });
+
+    /* 仅为预置目录补齐一次演示用的可见范围 / 密级 / 管理员，避免覆盖后续手动修改 */
+    if (db.meta.templateScopeSeed !== 1) {
+      folders.forEach((folder) => {
+        const preset = presetById.get(folder.id);
+        if (!preset) return;
+        folder.level = preset.level || folder.level;
+        folder.scope = deepClone(preset.scope || { depts: [], users: [] });
+        folder.admins = Array.isArray(preset.admins) ? preset.admins.slice() : folder.admins;
+        patched = true;
+      });
+      db.meta.templateScopeSeed = 1;
+    }
+
+    if (patched) save();
+  })();
+
   const levels = (db.levels && db.levels.length) ? db.levels : (window.UWORK_LEVELS || []).slice();
 
   function save() {
@@ -160,6 +230,32 @@
   function visible(items, userLevel) {
     return (items || []).filter((item) => canSee(userLevel, item.level));
   }
+
+  /**
+   * 兼容旧数据：文档模板与知识库资料引入「文件密级」后，
+   * 文件密级不得低于所属目录 / 知识库的密级，低于的直接回填到容器密级。
+   */
+  (function migrateFileLevels() {
+    let patched = false;
+    (db.templateFolders || []).forEach((folder) => {
+      const min = tplFolderMinLevel(folder.id);
+      (db.templates || []).forEach((template) => {
+        if (template.folder === folder.id && rank(template.level) < rank(min)) {
+          template.level = min;
+          patched = true;
+        }
+      });
+    });
+    (db.knowledgeBases || []).forEach((kb) => {
+      (kb.docs || []).forEach((doc) => {
+        if (rank(doc.level) < rank(kb.level)) {
+          doc.level = kb.level;
+          patched = true;
+        }
+      });
+    });
+    if (patched) save();
+  })();
 
   function userByName(username) {
     if (!username) return null;
@@ -257,6 +353,225 @@
     return match ? match[1] : 'file';
   }
 
+  /* ---------------------------- 知识库可见范围 / 管理员 ---------------------------- */
+  function deptById(id) {
+    return (db.departments || []).find((dep) => dep.id === id) || null;
+  }
+
+  function deptName(id) {
+    const dep = deptById(id);
+    return dep ? dep.name : '';
+  }
+
+  function deptIdsWithChildren(deptId) {
+    return [deptId].concat(descendants(db.departments || [], deptId).map((dep) => dep.id));
+  }
+
+  /* 可见范围：{ depts: [部门id], users: [用户id] }，为空表示全公司可见 */
+  function normalizeScope(source) {
+    const scope = source && source.scope ? source.scope : (source || {});
+    return {
+      depts: Array.isArray(scope.depts) ? scope.depts.filter(Boolean) : [],
+      users: Array.isArray(scope.users) ? scope.users.filter(Boolean) : []
+    };
+  }
+
+  function deptUsers(deptId) {
+    const names = new Set(deptIdsWithChildren(deptId).map((id) => deptName(id)).filter(Boolean));
+    return (db.users || []).filter((user) => names.has(user.dept));
+  }
+
+  /* 可见范围内的人员（含部门成员与单独指定的人员）；范围为空时返回全部用户 */
+  function scopeUsers(source) {
+    const scope = normalizeScope(source);
+    const all = (db.users || []).slice();
+    if (!scope.depts.length && !scope.users.length) return all;
+    const ids = new Set(scope.users);
+    scope.depts.forEach((deptId) => deptUsers(deptId).forEach((user) => ids.add(user.id)));
+    return all.filter((user) => ids.has(user.id));
+  }
+
+  function userDeptOf(user) {
+    if (!user) return null;
+    return (db.departments || []).find((dep) => dep.name === user.dept) || null;
+  }
+
+  /* 用户是否在知识库可见范围内（超级管理员始终可见） */
+  function inKbScope(kb, user) {
+    if (!user) return false;
+    if (user.role === '超级管理员') return true;
+    const scope = normalizeScope(kb);
+    if (!scope.depts.length && !scope.users.length) return true;
+    if (scope.users.indexOf(user.id) >= 0) return true;
+    const dep = userDeptOf(user);
+    if (!dep) return false;
+    return scope.depts.some((deptId) => deptIdsWithChildren(deptId).indexOf(dep.id) >= 0);
+  }
+
+  function kbAdminIds(kb) {
+    if (!kb) return [];
+    if (Array.isArray(kb.admins)) return kb.admins.filter(Boolean);
+    return Array.isArray(kb.owners) ? kb.owners.filter(Boolean) : [];
+  }
+
+  function namesOfUserIds(ids) {
+    return (ids || []).map((id) => {
+      const user = (db.users || []).find((item) => item.id === id);
+      return user ? user.name : '';
+    }).filter(Boolean);
+  }
+
+  function kbAdminNames(kb) {
+    return namesOfUserIds(kbAdminIds(kb));
+  }
+
+  /* 知识库管理员文案：未指定管理员时由超级管理员统一管理 */
+  function kbAdminLabel(kb) {
+    const names = kbAdminNames(kb);
+    return names.length ? names.join('、') : '超级管理员';
+  }
+
+  function kbScopeLabel(kb) {
+    const scope = normalizeScope(kb);
+    if (!scope.depts.length && !scope.users.length) return '全公司';
+    return scope.depts.map((id) => deptName(id)).filter(Boolean)
+      .concat(namesOfUserIds(scope.users))
+      .join('、');
+  }
+
+  /* 是否可管理：超级管理员 > 创建者 > 知识库管理员 */
+  function canManageKb(kb, user) {
+    if (!kb || !user) return false;
+    if (user.role === '超级管理员') return true;
+    if (kb.mine) return true;
+    return kbAdminIds(kb).indexOf(user.id) >= 0;
+  }
+
+  /* ---------------------------- 文档模板目录：可见范围 / 密级 / 管理员 ---------------------------- */
+  function tplFolderOf(template) {
+    if (!template) return null;
+    return (db.templateFolders || []).find((folder) => folder.id === template.folder) || null;
+  }
+
+  /* 模板目录要求的密级下限：目录自身与所有上级目录中最高的密级 */
+  function tplFolderMinLevel(folderId) {
+    const trail = folderTrail(db.templateFolders || [], folderId);
+    if (!trail.length) return 'L2';
+    return trail.reduce((code, node) => (rank(node.level) > rank(code) ? (node.level || 'L2') : code), trail[0].level || 'L2');
+  }
+
+  /* 模板的文件密级：以模板自身密级为准，但不得低于所属目录的密级下限 */
+  function tplLevel(template) {
+    if (!template) return 'L2';
+    const folder = tplFolderOf(template);
+    const min = folder ? tplFolderMinLevel(folder.id) : 'L2';
+    return rank(template.level) >= rank(min) ? (template.level || min) : min;
+  }
+
+  /* 文件可选的密级：不低于容器（知识库 / 目录）密级 */
+  function levelsAtLeast(minCode) {
+    const minRank = rank(minCode || 'L1');
+    return levels.filter((level) => level.rank >= minRank);
+  }
+
+  /* 单个目录的可见范围（超级管理员始终可见；范围为空表示全公司可见） */
+  function inTplScope(folder, user) {
+    if (!folder || !user) return false;
+    if (user.role === '超级管理员') return true;
+    const scope = normalizeScope(folder);
+    if (!scope.depts.length && !scope.users.length) return true;
+    if (scope.users.indexOf(user.id) >= 0) return true;
+    const dep = userDeptOf(user);
+    if (!dep) return false;
+    return scope.depts.some((deptId) => deptIdsWithChildren(deptId).indexOf(dep.id) >= 0);
+  }
+
+  /* 目录是否可见：上级目录的可见范围与密级同样向下生效 */
+  function tplFolderVisible(folder, user) {
+    if (!folder || !user) return false;
+    if (user.role === '超级管理员') return true;
+    const trail = folderTrail(db.templateFolders || [], folder.id);
+    return trail.every((node) => inTplScope(node, user) && canSee(user.level, node.level || 'L2'));
+  }
+
+  /* 模板是否可见：目录可见范围 + 目录密级，且不低于目录下限的文件密级同样生效 */
+  function canSeeTemplate(template, user) {
+    if (!template || !user) return false;
+    const folder = tplFolderOf(template);
+    if (folder && !tplFolderVisible(folder, user)) return false;
+    return canSee(user.level, tplLevel(template));
+  }
+
+  /* 是否可管理模板目录：超级管理员 > 目录管理员 > 旧数据的 canEdit 标记 */
+  function canManageTplFolder(folder, user) {
+    if (!folder || !user) return false;
+    if (user.role === '超级管理员') return true;
+    const admins = Array.isArray(folder.admins) ? folder.admins : [];
+    if (admins.length) return admins.indexOf(user.id) >= 0;
+    return !!folder.canEdit;
+  }
+
+  /* 目录密级变化后，把低于目录下限的模板密级提升到目录密级（不降低文件自身更高的密级） */
+  function syncTemplateLevels(folderId) {
+    const shift = (id) => {
+      const min = tplFolderMinLevel(id);
+      (db.templates || []).forEach((template) => {
+        if (template.folder === id && rank(template.level) < rank(min)) template.level = min;
+      });
+    };
+    shift(folderId);
+    descendants(db.templateFolders || [], folderId).forEach((child) => shift(child.id));
+  }
+
+  /* ---------------------------- 切片（智能切分结果） ---------------------------- */
+  const CHUNK_SECTIONS = [
+    { heading: '目的与适用范围', body: '本切片用于说明《{name}》的编制目的与适用范围，明确该文件在公司业务流程中的定位、覆盖部门与岗位，以及在智能体问答中被引用时需要遵守的密级要求。' },
+    { heading: '术语与定义', body: '《{name}》对关键术语作出统一定义，保证各部门在引用同一概念时口径一致，避免因理解差异造成执行偏差，涉及外部标准的术语应标注标准号与版本。' },
+    { heading: '职责分工', body: '业务部门负责《{name}》的落地执行与过程记录，质量管理部门负责监督与检查，保密办公室负责涉密内容的合规审查，知识库管理员负责文件版本与密级维护。' },
+    { heading: '工作流程与要求', body: '流程按照输入、处理、输出三个阶段组织：接收任务后确认依据文件与版本，处理过程中留存过程记录，输出结果由责任岗位确认后归档进入知识库。' },
+    { heading: '记录与表单', body: '《{name}》涉及的记录应采用公司统一模板，保存期限不少于三年，电子记录应与纸质记录一致，并在知识库中保留可追溯的历史版本。' },
+    { heading: '检查与考核', body: '每季度组织一次执行情况检查，检查结果纳入部门质量目标考核；发现不符合项时应开具整改单，明确责任人与完成时限并跟踪闭环。' },
+    { heading: '附则', body: '本文件由知识库管理员负责解释与维护，自发布之日起执行；修订时应同步更新版本号、密级与可见范围，并通知相关岗位重新查阅。' }
+  ];
+
+  function hashText(text) {
+    let hash = 0;
+    const value = String(text || '');
+    for (let index = 0; index < value.length; index += 1) {
+      hash = (hash * 31 + value.charCodeAt(index)) % 100000
+    }
+    return hash;
+  }
+
+  function buildChunks(doc, kb) {
+    const base = String((doc && doc.name) || '知识文档').replace(/\.[^.]+$/, '');
+    const seedNum = hashText(base + ((doc && doc.id) || ''));
+    const count = 5 + (seedNum % 3);
+    const trail = (kb && Array.isArray(kb.folders)) ? folderTrail(kb.folders, doc.folder).map((folder) => folder.name) : [];
+    const path = [kb ? kb.name : '', trail.join(' / ')].filter(Boolean).join(' / ');
+    const chunks = [];
+    for (let index = 0; index < count; index += 1) {
+      const section = CHUNK_SECTIONS[index % CHUNK_SECTIONS.length];
+      chunks.push({
+        id: ((doc && doc.id) || 'doc') + '-c' + (index + 1),
+        index: index + 1,
+        heading: section.heading,
+        text: section.body.replace(/\{name\}/g, base),
+        tokens: 96 + ((seedNum + index * 37) % 210),
+        level: doc ? doc.level : 'L2',
+        path: path
+      });
+    }
+    return chunks;
+  }
+
+  /* 读取（必要时生成）文档切片，保证两端看到同一份切片 */
+  function chunksOf(doc, kb) {
+    if (!doc) return [];
+    if (!Array.isArray(doc.chunks) || !doc.chunks.length) doc.chunks = buildChunks(doc, kb);
+    return doc.chunks;
+  }
+
   window.UWorkStore = {
     db,
     levels,
@@ -279,6 +594,32 @@
     descendants,
     uid,
     extOf,
-    clone: deepClone
+    clone: deepClone,
+    /* 知识库可见范围与管理员 */
+    deptById,
+    deptName,
+    deptIdsWithChildren,
+    deptUsers,
+    normalizeScope,
+    scopeUsers,
+    inKbScope,
+    kbAdminIds,
+    kbAdminNames,
+    kbAdminLabel,
+    kbScopeLabel,
+    canManageKb,
+    /* 文档模板目录可见范围 / 密级 / 管理员 */
+    tplFolderOf,
+    tplFolderMinLevel,
+    tplLevel,
+    levelsAtLeast,
+    inTplScope,
+    tplFolderVisible,
+    canSeeTemplate,
+    canManageTplFolder,
+    syncTemplateLevels,
+    /* 切片 */
+    buildChunks,
+    chunksOf
   };
 })();

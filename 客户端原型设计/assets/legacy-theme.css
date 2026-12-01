@@ -146,22 +146,6 @@ kbd {
 }
 .login-submit:hover { background: var(--brand-deep); transform: none; box-shadow: none; }
 .login-submit .icon { width: 15px; height: 15px; opacity: 0.75; }
-.demo-box {
-  margin-top: 20px;
-  padding: 11px;
-  background: #fafafa;
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--r-sm);
-}
-.demo-head { font-size: 11.5px; font-weight: 500; color: var(--muted); }
-.demo-head .icon { color: var(--muted); }
-.demo-pass { font-weight: 400; }
-.demo-users { gap: 6px; margin-top: 8px; }
-.demo-user { padding: 7px; border-radius: var(--r-sm); border-color: var(--line); }
-.demo-user:hover { border-color: #b9c9f5; box-shadow: none; }
-.demo-user b { font-size: 12px; font-weight: 500; }
-.demo-user small { font-size: 10.5px; }
-.demo-tip { font-size: 10.5px; color: var(--faint); }
 .login-legal { margin-top: 18px; font-size: 11px; color: var(--faint); }
 .login-version { font-size: 10.5px; color: #c0c0c4; }
 

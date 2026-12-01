@@ -6,6 +6,7 @@
   <title>UWork 智能体 · 企业工作台</title>
   <link rel="icon" href="assets/uwork-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/app.css">
+  <link rel="stylesheet" href="../shared/uwork-org-picker.css">
   <link rel="stylesheet" href="assets/legacy-theme.css">
 </head>
 <body>
@@ -42,6 +43,8 @@
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></symbol>
     <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></symbol>
+    <symbol id="i-building" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5h9.5a3.5 3.5 0 00.4-7 5 5 0 00-9.6-1.4A3.7 3.7 0 007 18.5z"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 003.4 0"/></symbol>
     <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M5 17h14l-2-5V4H7v8z"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
@@ -498,17 +501,16 @@
   <!-- 新建知识库 -->
   <dialog class="dialog form-dialog" id="new-kb-dialog">
     <header class="dialog-head">
-      <div><h2>新建知识库</h2><p>创建后你将成为该知识库的管理员，可维护目录与文档。</p></div>
+      <div><h2>新建知识库</h2><p>创建在云端，你默认为知识库管理员，可在可见范围内添加协作管理员。</p></div>
       <button type="button" class="icon-btn" data-action="close-new-kb" aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button>
     </header>
     <form class="dialog-form" id="new-kb-form">
       <label class="field"><span>知识库名称 <i>*</i></span><span class="input-wrap"><input name="name" type="text" maxlength="40" placeholder="例如：质量体系知识库" required></span></label>
       <label class="field"><span>知识库描述</span><span class="input-wrap textarea-wrap"><textarea name="desc" rows="3" maxlength="120" placeholder="简要说明知识库包含的内容与使用场景"></textarea></span></label>
-      <div class="field-row">
-        <label class="field"><span>数据密级</span><span class="input-wrap"><select name="level" id="new-kb-level"></select></span></label>
-        <label class="field"><span>可见范围</span><span class="input-wrap"><select name="scope"><option>本部门及下级</option><option>全公司</option><option>仅自己</option></select></span></label>
-      </div>
-      <p class="form-note"><svg class="icon"><use href="#i-shield"/></svg>数据密级不能高于你的账号密级（秘密级）。</p>
+      <label class="field"><span>数据密级</span><span class="input-wrap"><select name="level" id="new-kb-level"></select></span></label>
+      <div class="field"><span>可见范围</span><div id="new-kb-scope"></div></div>
+      <div class="field"><span>知识库管理员 <i>*</i></span><div id="new-kb-admins"></div></div>
+      <p class="form-note" id="new-kb-level-note"><svg class="icon"><use href="#i-shield"/></svg>你默认为知识库管理员且不可移除；数据密级不能高于你的账号密级（秘密级）。</p>
       <footer class="form-actions">
         <button type="button" class="btn" data-action="close-new-kb">取消</button>
         <button type="submit" class="btn btn-primary">创建知识库</button>
@@ -516,8 +518,54 @@
     </form>
   </dialog>
 
+  <!-- 智能治理 -->
+  <dialog class="dialog form-dialog" id="govern-dialog">
+    <header class="dialog-head">
+      <div><h2>智能治理</h2><p>对文档进行语义解析，生成可用于召回的切片与知识图谱。</p></div>
+      <button type="button" class="icon-btn" data-action="close-govern" aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="dialog-form">
+      <div class="govern-doc" id="govern-doc"></div>
+      <p class="govern-label">治理能力</p>
+      <label class="gov-option is-locked">
+        <input type="checkbox" id="govern-chunk" checked disabled>
+        <span class="gov-option-copy">
+          <b>文档智能切分</b>
+          <small>按语义与目录结构切分为多个片段，召回与溯源的基础能力，不可取消。</small>
+        </span>
+        <span class="gov-option-tag">必选</span>
+      </label>
+      <label class="gov-option">
+        <input type="checkbox" id="govern-graph" checked>
+        <span class="gov-option-copy">
+          <b>知识图谱</b>
+          <small>抽取实体与关系，构建知识关联网络，提升跨文档问答与推理效果。</small>
+        </span>
+      </label>
+      <p class="form-note"><svg class="icon"><use href="#i-shield"/></svg>治理过程会继承文档密级，结果仅对有权访问该知识库的成员生效。</p>
+      <footer class="form-actions">
+        <button type="button" class="btn" data-action="close-govern">取消</button>
+        <button type="button" class="btn btn-primary" id="govern-confirm" data-action="confirm-govern">开始治理</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- 查看切块 -->
+  <dialog class="dialog wide-dialog" id="chunk-dialog">
+    <header class="dialog-head">
+      <div><h2>查看切块</h2><p id="chunk-sub">文档智能切分后的语义片段预览。</p></div>
+      <button type="button" class="icon-btn" data-action="close-chunks" aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button>
+    </header>
+    <div class="chunk-meta" id="chunk-meta"></div>
+    <div class="chunk-body" id="chunk-body"></div>
+    <footer class="dialog-foot">
+      <span class="muted" id="chunk-foot"></span>
+      <div class="foot-actions"><button type="button" class="btn" data-action="close-chunks">关闭</button></div>
+    </footer>
+  </dialog>
+
   <!-- 新建目录 -->
-  <dialog class="dialog form-dialog narrow" id="new-folder-dialog">
+  <dialog class="dialog form-dialog" id="new-folder-dialog">
     <header class="dialog-head">
       <div><h2>新建目录</h2><p id="new-folder-sub">在知识库中创建一个新的目录层级。</p></div>
       <button type="button" class="icon-btn" data-action="close-new-folder" aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button>
@@ -525,6 +573,10 @@
     <form class="dialog-form" id="new-folder-form">
       <label class="field"><span>目录名称 <i>*</i></span><span class="input-wrap"><input name="name" type="text" maxlength="30" placeholder="例如：2027 年质量目标" required></span></label>
       <label class="field"><span>上级目录</span><span class="input-wrap"><select name="parent" id="new-folder-parent"></select></span></label>
+      <label class="field" id="new-folder-level-field"><span>数据密级</span><span class="input-wrap"><select name="level" id="new-folder-level"></select></span></label>
+      <div class="field" id="new-folder-scope-field"><span>可见范围</span><div id="new-folder-scope"></div></div>
+      <div class="field" id="new-folder-admins-field"><span>目录管理员 <i>*</i></span><div id="new-folder-admins"></div></div>
+      <p class="form-note" id="new-folder-note"><svg class="icon"><use href="#i-shield"/></svg>目录管理员默认包含你且不可移除；可添加可见范围内的人员，子目录与模板的可见范围随目录同步，其中文件密级不得低于目录密级。</p>
       <footer class="form-actions">
         <button type="button" class="btn" data-action="close-new-folder">取消</button>
         <button type="submit" class="btn btn-primary">创建</button>
@@ -547,13 +599,36 @@
         <span class="drop-file" id="template-file-name" hidden></span>
       </div>
       <label class="field"><span>模板名称 <i>*</i></span><span class="input-wrap"><input name="name" type="text" maxlength="60" placeholder="选择文件后自动填充" required></span></label>
-      <div class="field-row">
-        <label class="field"><span>所属目录</span><span class="input-wrap"><select name="folder" id="new-template-folder"></select></span></label>
-        <label class="field"><span>数据密级</span><span class="input-wrap"><select name="level" id="new-template-level"></select></span></label>
-      </div>
+      <label class="field"><span>所属目录</span><span class="input-wrap"><select name="folder" id="new-template-folder"></select></span></label>
+      <label class="field"><span>数据密级</span><span class="input-wrap"><select name="level" id="new-template-level"></select></span></label>
+      <p class="form-note" id="new-template-note"><svg class="icon"><use href="#i-shield"/></svg>文件密级不低于所属目录密级，可在其基础上上调；可见范围仍继承所属目录。</p>
       <footer class="form-actions">
         <button type="button" class="btn" data-action="close-new-template">取消</button>
         <button type="submit" class="btn btn-primary">保存模板</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 上传知识库资料 -->
+  <dialog class="dialog form-dialog" id="upload-doc-dialog">
+    <header class="dialog-head">
+      <div><h2>上传知识库资料</h2><p id="upload-doc-sub">上传资料的密级不能低于所属知识库的密级。</p></div>
+      <button type="button" class="icon-btn" data-action="close-upload-doc" aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button>
+    </header>
+    <form class="dialog-form" id="upload-doc-form">
+      <div class="drop-zone" id="kb-doc-drop">
+        <input type="file" id="kb-doc-input" multiple hidden accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.csv">
+        <span class="drop-ico"><svg class="icon"><use href="#i-upload"/></svg></span>
+        <b>拖入资料文件，或点击选择</b>
+        <small>支持 PDF / Word / Excel / PPT / TXT / MD / CSV，单个文件不超过 200 MB</small>
+        <span class="drop-file" id="kb-doc-file-name" hidden></span>
+      </div>
+      <label class="field"><span>所属目录</span><span class="input-wrap"><select name="folder" id="kb-doc-folder"></select></span></label>
+      <label class="field"><span>数据密级</span><span class="input-wrap"><select name="level" id="kb-doc-level"></select></span></label>
+      <p class="form-note" id="kb-doc-level-note"><svg class="icon"><use href="#i-shield"/></svg>文件密级不低于知识库密级，可按资料涉密程度上调。</p>
+      <footer class="form-actions">
+        <button type="button" class="btn" data-action="close-upload-doc">取消</button>
+        <button type="submit" class="btn btn-primary">上传资料</button>
       </footer>
     </form>
   </dialog>
@@ -573,7 +648,7 @@
       </div>
       <label class="field"><span>认证方式</span><span class="input-wrap"><select name="auth"><option>API Key</option><option>OAuth 2.0</option><option>Bearer Token</option><option>无认证（内网）</option></select></span></label>
       <label class="field"><span>能力说明</span><span class="input-wrap textarea-wrap"><textarea name="desc" rows="3" maxlength="120" placeholder="说明该连接器提供哪些数据或操作，例如：查询项目成本、导出结算单"></textarea></span></label>
-      <p class="form-note"><svg class="icon"><use href="#i-shield"/></svg>数据密级不能高于你的账号密级（秘密级），调用记录会写入审计日志。</p>
+      <p class="form-note" id="new-connector-level-note"><svg class="icon"><use href="#i-shield"/></svg>数据密级不能高于你的账号密级（秘密级），调用记录会写入审计日志。</p>
       <footer class="form-actions">
         <button type="button" class="btn" data-action="close-new-connector">取消</button>
         <button type="submit" class="btn btn-primary">创建并连接</button>
@@ -632,6 +707,7 @@
 
   <script src="../shared/uwork-data.js"></script>
   <script src="../shared/uwork-store.js"></script>
+  <script src="../shared/uwork-org-picker.js"></script>
   <script src="assets/app.js"></script>
 </body>
 </html>

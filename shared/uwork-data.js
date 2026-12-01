@@ -13,7 +13,7 @@
   ];
 
   const seed = {
-    meta: { version: 3, updatedAt: '2026-11-21 18:40', company: 'UWork 智能体' },
+    meta: { version: 4, updatedAt: '2026-11-21 18:40', company: 'UWork 智能体' },
     levels,
     departments: [
       { id: 'dep1', name: '综合管理部', parent: null, leader: '赵琳', count: 12 },
@@ -57,7 +57,9 @@
     knowledgeBases: [
       {
         id: 'kb1', name: '质量体系知识库', desc: 'ISO 9001 / GJB 9001C 体系文件、内审外审记录与质量问题案例。',
-        level: 'L3', owner: '张明', owners: ['u1'], dept: '质量管理部', updated: '2026-11-20', mine: true, canEdit: true,
+        level: 'L3', owner: '张明', owners: ['u1'], admins: ['u1'], dept: '质量管理部',
+        scope: { depts: ['dep2'], users: [] },
+        updated: '2026-11-20', mine: true, canEdit: true,
         folders: [
           { id: 'kb1f1', name: '体系文件', parent: null },
           { id: 'kb1f11', name: 'ISO 9001:2015', parent: 'kb1f1' },
@@ -78,7 +80,9 @@
       },
       {
         id: 'kb2', name: '保密制度知识库', desc: '保密制度、涉密人员管理、涉密载体登记与年度自查记录。',
-        level: 'L4', owner: '王芳', owners: ['u3'], dept: '保密办公室', updated: '2026-11-19', mine: false, canEdit: false,
+        level: 'L4', owner: '王芳', owners: ['u3'], admins: ['u3'], dept: '保密办公室',
+        scope: { depts: ['dep4'], users: [] },
+        updated: '2026-11-19', mine: false, canEdit: false,
         folders: [
           { id: 'kb2f1', name: '保密制度', parent: null },
           { id: 'kb2f2', name: '涉密人员', parent: null },
@@ -92,7 +96,9 @@
       },
       {
         id: 'kb3', name: '产品研发知识库', desc: '产品路线图、需求规格、结构设计规范与各阶段评审记录。',
-        level: 'L2', owner: '李思', owners: ['u2', 'u4'], dept: '产品研发部', updated: '2026-11-21', mine: false, canEdit: false,
+        level: 'L2', owner: '李思', owners: ['u2', 'u4'], admins: ['u2', 'u4'], dept: '产品研发部',
+        scope: { depts: ['dep3'], users: [] },
+        updated: '2026-11-21', mine: false, canEdit: false,
         folders: [
           { id: 'kb3f1', name: '产品规划', parent: null },
           { id: 'kb3f2', name: '需求文档', parent: null },
@@ -108,7 +114,9 @@
       },
       {
         id: 'kb4', name: '通用办公知识库', desc: '行政办公制度、差旅报销流程、常用表单与员工服务指南。',
-        level: 'L1', owner: '赵琳', owners: ['u6'], dept: '综合管理部', updated: '2026-11-17', mine: false, canEdit: true,
+        level: 'L1', owner: '赵琳', owners: ['u6'], admins: ['u6'], dept: '综合管理部',
+        scope: { depts: [], users: [] },
+        updated: '2026-11-17', mine: false, canEdit: true,
         folders: [
           { id: 'kb4f1', name: '行政制度', parent: null },
           { id: 'kb4f2', name: '常用表单', parent: null },
@@ -122,7 +130,9 @@
       },
       {
         id: 'kb5', name: '公司制度库', desc: '公司治理、人事管理、财务审批与采购管理制度。',
-        level: 'L3', owner: '综合管理部', owners: [], dept: '综合管理部', updated: '2026-11-14', mine: false, canEdit: false,
+        level: 'L3', owner: '综合管理部', owners: [], admins: [], dept: '综合管理部',
+        scope: { depts: [], users: [] },
+        updated: '2026-11-14', mine: false, canEdit: false,
         folders: [
           { id: 'kb5f1', name: '人事制度', parent: null },
           { id: 'kb5f2', name: '财务与采购', parent: null }
@@ -135,7 +145,9 @@
       },
       {
         id: 'kb7', name: '保密管理制度库', desc: '面向秘密级员工开放的保密责任制、涉密载体与信息系统保密要求。',
-        level: 'L3', owner: '王芳', owners: ['u3'], dept: '保密办公室', updated: '2026-11-18', mine: false, canEdit: false,
+        level: 'L3', owner: '王芳', owners: ['u3'], admins: ['u3'], dept: '保密办公室',
+        scope: { depts: ['dep4', 'dep2'], users: [] },
+        updated: '2026-11-18', mine: false, canEdit: false,
         folders: [
           { id: 'kb7f1', name: '保密责任制', parent: null },
           { id: 'kb7f2', name: '涉密载体管理', parent: null },
@@ -150,25 +162,29 @@
       },
       {
         id: 'kb6', name: '董事会会议纪要', desc: '董事会、经营分析会会议纪要与决议事项跟踪。',
-        level: 'L5', owner: '董事会办公室', owners: [], dept: '综合管理部', updated: '2026-11-13', mine: false, canEdit: false,
+        level: 'L5', owner: '董事会办公室', owners: [], admins: [], dept: '综合管理部',
+        scope: { depts: ['dep1', 'dep6'], users: [] },
+        updated: '2026-11-13', mine: false, canEdit: false,
         folders: [{ id: 'kb6f1', name: '会议纪要', parent: null }],
         docs: [
           { id: 'kb6d1', name: '2026 年第三次董事会纪要.pdf', folder: 'kb6f1', ext: 'pdf', size: '1.4 MB', level: 'L5', governed: true, owner: '董事会办公室', updated: '2026-11-13' }
         ]
       }
     ],
+    /* 模板目录：level / scope / admins 为目录级设置，目录下模板统一继承。
+       scope 为空表示全公司可见；子目录同时受上级目录的可见范围与密级约束。 */
     templateFolders: [
-      { id: 'tf0', name: '未分类', parent: null, canEdit: true, owner: '系统管理员' },
-      { id: 'tf1', name: '质量管理', parent: null, canEdit: true, owner: '张明' },
-      { id: 'tf11', name: '体系文件', parent: 'tf1', canEdit: true, owner: '张明' },
-      { id: 'tf12', name: '质量记录', parent: 'tf1', canEdit: true, owner: '张明' },
-      { id: 'tf2', name: '保密管理', parent: null, canEdit: false, owner: '王芳' },
-      { id: 'tf3', name: '产品研发', parent: null, canEdit: true, owner: '李思' },
-      { id: 'tf31', name: '需求与方案', parent: 'tf3', canEdit: true, owner: '李思' },
-      { id: 'tf32', name: '设计输出', parent: 'tf3', canEdit: true, owner: '陈浩' },
-      { id: 'tf4', name: '行政办公', parent: null, canEdit: true, owner: '赵琳' },
-      { id: 'tf5', name: '人力资源', parent: null, canEdit: false, owner: '综合管理部' },
-      { id: 'tf6', name: '项目管理', parent: null, canEdit: true, owner: '李思' }
+      { id: 'tf0', name: '未分类', parent: null, canEdit: true, owner: '系统管理员', level: 'L2', scope: { depts: [], users: [] }, admins: ['u5'] },
+      { id: 'tf1', name: '质量管理', parent: null, canEdit: true, owner: '张明', level: 'L3', scope: { depts: [], users: [] }, admins: ['u1'] },
+      { id: 'tf11', name: '体系文件', parent: 'tf1', canEdit: true, owner: '张明', level: 'L3', scope: { depts: [], users: [] }, admins: ['u1'] },
+      { id: 'tf12', name: '质量记录', parent: 'tf1', canEdit: true, owner: '张明', level: 'L3', scope: { depts: [], users: [] }, admins: ['u1'] },
+      { id: 'tf2', name: '保密管理', parent: null, canEdit: false, owner: '王芳', level: 'L4', scope: { depts: ['dep4'], users: [] }, admins: ['u3'] },
+      { id: 'tf3', name: '产品研发', parent: null, canEdit: true, owner: '李思', level: 'L2', scope: { depts: [], users: [] }, admins: ['u2'] },
+      { id: 'tf31', name: '需求与方案', parent: 'tf3', canEdit: true, owner: '李思', level: 'L2', scope: { depts: [], users: [] }, admins: ['u2'] },
+      { id: 'tf32', name: '设计输出', parent: 'tf3', canEdit: true, owner: '陈浩', level: 'L3', scope: { depts: [], users: [] }, admins: ['u4'] },
+      { id: 'tf4', name: '行政办公', parent: null, canEdit: true, owner: '赵琳', level: 'L1', scope: { depts: [], users: [] }, admins: ['u6'] },
+      { id: 'tf5', name: '人力资源', parent: null, canEdit: false, owner: '综合管理部', level: 'L2', scope: { depts: ['dep1'], users: [] }, admins: ['u6'] },
+      { id: 'tf6', name: '项目管理', parent: null, canEdit: true, owner: '李思', level: 'L2', scope: { depts: [], users: [] }, admins: ['u2'] }
     ],
     skillFolders: [
       { id: 'sf0', name: '未分类', parent: null, owner: '系统管理员', desc: '尚未归入目录的技能与本地安装技能' },
@@ -188,7 +204,7 @@
       { id: 'sf6', name: '通用能力', parent: null, owner: '信息技术部', desc: '面向全员的基础能力' }
     ],
     templates: [
-      { id: 't14', name: 'QR-8.6-12 A/0-退库申请单.docx', folder: 'tf12', ext: 'docx', size: '78 KB', level: 'L2', owner: '张明', updated: '2026-11-22', code: 'QR-8.6-12 A/0', form: 'return', desc: '退库申请单：记录退库产品、批次、退库类型与审批信息' },
+      { id: 't14', name: 'QR-8.6-12 A/0-退库申请单.docx', folder: 'tf12', ext: 'docx', size: '78 KB', level: 'L3', owner: '张明', updated: '2026-11-22', code: 'QR-8.6-12 A/0', form: 'return', desc: '退库申请单：记录退库产品、批次、退库类型与审批信息' },
       { id: 't1', name: '质量目标分解表.xlsx', folder: 'tf12', ext: 'xlsx', size: '86 KB', level: 'L3', owner: '张明', updated: '2026-11-19' },
       { id: 't2', name: '8D 问题解决报告模板.docx', folder: 'tf1', ext: 'docx', size: '142 KB', level: 'L3', owner: '张明', updated: '2026-11-18' },
       { id: 't3', name: '内审不符合项报告.docx', folder: 'tf11', ext: 'docx', size: '96 KB', level: 'L3', owner: '张明', updated: '2026-11-08' },
@@ -196,7 +212,7 @@
       { id: 't5', name: '涉密载体登记表.xlsx', folder: 'tf2', ext: 'xlsx', size: '74 KB', level: 'L4', owner: '王芳', updated: '2026-11-06' },
       { id: 't6', name: '保密检查记录表.docx', folder: 'tf2', ext: 'docx', size: '58 KB', level: 'L4', owner: '王芳', updated: '2026-10-25' },
       { id: 't7', name: '产品需求规格说明书.docx', folder: 'tf31', ext: 'docx', size: '216 KB', level: 'L2', owner: '李思', updated: '2026-11-21' },
-      { id: 't8', name: '设计输入输出清单.xlsx', folder: 'tf32', ext: 'xlsx', size: '112 KB', level: 'L2', owner: '陈浩', updated: '2026-11-12' },
+      { id: 't8', name: '设计输入输出清单.xlsx', folder: 'tf32', ext: 'xlsx', size: '112 KB', level: 'L3', owner: '陈浩', updated: '2026-11-12' },
       { id: 't9', name: '会议纪要模板.docx', folder: 'tf4', ext: 'docx', size: '42 KB', level: 'L1', owner: '赵琳', updated: '2026-11-17' },
       { id: 't10', name: '出差申请单.xlsx', folder: 'tf4', ext: 'xlsx', size: '36 KB', level: 'L1', owner: '赵琳', updated: '2026-10-20' },
       { id: 't11', name: '员工入职资料清单.docx', folder: 'tf5', ext: 'docx', size: '64 KB', level: 'L2', owner: '综合管理部', updated: '2026-09-14' },
@@ -375,10 +391,10 @@
       { id: 'n3', title: '知识库智能治理规则调整说明', type: '产品公告', level: 'L2', publisher: '信息技术部', time: '2026-11-15 10:00', status: '草稿', content: '文档治理将增加密级校验步骤，治理失败时会阻止文档被智能体引用。' }
     ],
     auditLogs: [
-      { id: 'audit-1', time: '2026-11-22 09:12', user: '系统管理员', type: '知识库', action: '新增', target: '质量体系知识库', detail: '所属部门 质量管理部 · 秘密级 · 负责人 张明' },
+      { id: 'audit-1', time: '2026-11-22 09:12', user: '系统管理员', type: '知识库', action: '新增', target: '质量体系知识库', detail: '可见范围 质量管理部 · 秘密级 · 知识库管理员 张明' },
       { id: 'audit-2', time: '2026-11-21 18:40', user: '系统管理员', type: '知识文档', action: '新增', target: '质量手册（2026 版）.pdf', detail: '知识库「质量体系知识库」 · 秘密级' },
       { id: 'audit-3', time: '2026-11-21 17:45', user: '王芳', type: '文档模板', action: '编辑', target: '保密检查记录表.docx', detail: '分类「保密管理」 · 机密级' },
-      { id: 'audit-4', time: '2026-11-21 16:20', user: '系统管理员', type: '知识库', action: '编辑', target: '产品研发知识库', detail: '负责人改为 李思、陈浩 · 内部级' },
+      { id: 'audit-4', time: '2026-11-21 16:20', user: '系统管理员', type: '知识库', action: '编辑', target: '产品研发知识库', detail: '知识库管理员改为 李思、陈浩 · 内部级' },
       { id: 'audit-5', time: '2026-11-20 15:02', user: '系统管理员', type: '模板目录', action: '新增', target: '2026 年度保密', detail: '可见部门：保密办公室' },
       { id: 'audit-6', time: '2026-11-20 11:30', user: '张明', type: '知识文档', action: '删除', target: '旧版质量手册.pdf', detail: '知识库「质量体系知识库」' },
       { id: 'audit-7', time: '2026-11-19 10:15', user: '系统管理员', type: '知识库', action: '查看', target: '董事会会议纪要', detail: '进入知识库详情' },

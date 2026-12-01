@@ -1,0 +1,132 @@
+/* ==========================================================================
+   UWork 组织选择器（部门 / 人员多选，客户端与管理端共用）
+   ========================================================================== */
+.org-picker {
+  --org-fs: 12.5px;
+  --org-fs-sm: 10.5px;
+  --org-fs-xs: 10px;
+  --org-h: 42px;
+  --org-radius: 10px;
+  --org-line: #e5e9f0;
+  --org-brand: #3f6df0;
+  --org-brand-deep: #2a51c9;
+  --org-brand-soft: #eef3ff;
+  --org-ink: #2b3445;
+  --org-muted: #7b8494;
+  --org-faint: #9aa3b4;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.org-picker.is-compact {
+  --org-fs: 10.5px;
+  --org-fs-sm: 9px;
+  --org-fs-xs: 8.5px;
+  --org-h: 34px;
+  --org-radius: 6px;
+  --org-line: #e3e7ef;
+  --org-ink: #333d4d;
+  --org-muted: #6b768a;
+}
+.org-picker .icon { width: 12px; height: 12px; flex: none; }
+
+.org-trigger {
+  display: flex; align-items: center; gap: 5px; width: 100%;
+  min-height: var(--org-h); padding: 5px 9px;
+  border: 1px solid var(--org-line); border-radius: var(--org-radius);
+  background: #fff; text-align: left;
+  transition: border-color 0.14s, box-shadow 0.14s;
+}
+.org-trigger:hover { border-color: #c3d0f2; }
+.org-trigger.is-open { border-color: #b3c4f5; box-shadow: 0 0 0 3px rgba(63, 109, 240, 0.08); }
+.org-trigger > .icon { margin-left: auto; color: var(--org-faint); }
+.org-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.org-placeholder { font-size: var(--org-fs); color: #a8b2c4; }
+.org-chip {
+  display: inline-flex; align-items: center; gap: 3px; max-width: 100%;
+  height: 23px; padding: 0 3px 0 6px; border-radius: 5px;
+  background: var(--org-brand-soft); color: var(--org-brand-deep);
+  font-size: var(--org-fs-sm); line-height: 1;
+}
+.org-picker.is-compact .org-chip { height: 21px; padding: 0 3px 0 5px; }
+.org-chip.is-dept { background: #f0f4ff; }
+.org-chip b { font-weight: 550; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.org-chip button {
+  display: grid; place-items: center; width: 15px; height: 15px;
+  border-radius: 3px; color: inherit; opacity: 0.6;
+}
+.org-chip button:hover { opacity: 1; background: rgba(63, 109, 240, 0.14); }
+.org-chip button .icon { width: 9px; height: 9px; }
+.org-chip-tag {
+  font-size: 9px; font-style: normal; color: #8a93a3;
+  background: #eef1f6; border-radius: 3px; padding: 1px 4px; margin-left: 1px;
+}
+
+.org-panel {
+  margin-top: 6px; border: 1px solid var(--org-line); border-radius: var(--org-radius);
+  background: #fff; box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+}
+.org-panel[hidden] { display: none; }
+.org-search { padding: 7px 8px 5px; border-bottom: 1px solid #f0f3f8; }
+.org-search label {
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 8px; height: 30px;
+  border: 1px solid var(--org-line); border-radius: 7px; background: #f8fafd;
+}
+.org-picker.is-compact .org-search label { height: 26px; }
+.org-search .icon { color: var(--org-faint); }
+.org-search input {
+  flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
+  font-size: var(--org-fs-sm); color: var(--org-ink);
+}
+.org-tree { max-height: 236px; overflow-y: auto; padding: 4px 4px 2px; }
+.org-picker.is-compact .org-tree { max-height: 200px; }
+
+.org-dept, .org-user {
+  display: flex; align-items: center; gap: 5px;
+  min-height: 30px; padding: 3px 6px 3px 4px; border-radius: 6px;
+}
+.org-dept:hover, .org-user:hover { background: #f6f8fc; }
+.org-dept.is-checked { background: #f3f7ff; }
+.org-caret {
+  width: 16px; height: 16px; flex: none; display: grid; place-items: center;
+  color: #96a0b2; border-radius: 3px;
+}
+.org-caret .icon { width: 10px; height: 10px; transition: transform 0.15s; }
+.org-caret.is-open .icon { transform: rotate(90deg); }
+.org-caret:hover { background: #e9eef7; }
+.org-caret.is-hidden { visibility: hidden; }
+.org-dept-main {
+  display: flex; align-items: center; gap: 5px; min-width: 0;
+  font-size: var(--org-fs); color: var(--org-ink); text-align: left;
+}
+.org-dept-main.is-plain { font-weight: 550; }
+.org-dept-main input[type="checkbox"] { width: 13px; height: 13px; accent-color: var(--org-brand); margin: 0; flex: none; }
+.org-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.org-dept-meta { margin-left: auto; flex: none; font-size: var(--org-fs-xs); color: var(--org-faint); }
+.org-user { cursor: pointer; }
+.org-user input[type="checkbox"] { width: 13px; height: 13px; accent-color: var(--org-brand); margin: 0 2px 0 0; flex: none; }
+.org-avatar {
+  width: 20px; height: 20px; flex: none; border-radius: 50%;
+  display: grid; place-items: center;
+  background: #eef3ff; color: var(--org-brand-deep);
+  font-size: 9.5px; font-weight: 600;
+}
+.org-picker.is-compact .org-avatar { width: 18px; height: 18px; font-size: 8.5px; }
+.org-user-copy { min-width: 0; display: grid; line-height: 1.3; }
+.org-user-copy b { font-size: var(--org-fs); font-weight: 500; color: var(--org-ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.org-user-copy small { font-size: var(--org-fs-xs); color: var(--org-faint); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.org-lock {
+  margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 2px;
+  font-size: var(--org-fs-xs); color: #a2aab9;
+}
+.org-lock .icon { width: 10px; height: 10px; }
+.org-empty { padding: 18px 10px; text-align: center; font-size: var(--org-fs-sm); color: var(--org-faint); }
+.org-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 9px; border-top: 1px solid #f0f3f8; background: #fbfcfe;
+}
+.org-foot-count { font-size: var(--org-fs-xs); color: var(--org-muted); }
+.org-clear { font-size: var(--org-fs-xs); color: var(--org-brand); font-weight: 550; }
+.org-clear:hover { text-decoration: underline; }

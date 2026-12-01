@@ -7,6 +7,7 @@
   <link rel="icon" href="assets/uwork-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/admin.css">
   <link rel="stylesheet" href="assets/legacy-theme.css">
+  <link rel="stylesheet" href="../shared/uwork-org-picker.css">
 </head>
 <body>
   <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -180,9 +181,9 @@
       <label class="field"><span>名称 <i>*</i></span><span class="input-wrap"><input name="name" type="text" maxlength="80" placeholder="默认使用文件名"></span></label>
       <div class="field-row">
         <label class="field" id="upload-folder-field"><span id="upload-folder-label">所属目录</span><span class="input-wrap"><select name="folder" id="upload-folder"></select></span></label>
-        <label class="field"><span>数据密级</span><span class="input-wrap"><select name="level" id="upload-level"></select></span></label>
+        <label class="field" id="upload-level-field"><span>数据密级</span><span class="input-wrap"><select name="level" id="upload-level"></select></span></label>
       </div>
-      <p class="form-note"><svg class="icon"><use href="#i-shield"/></svg>上传后将继承所选密级，客户端仅对符合密级要求的用户展示。</p>
+      <p class="form-note" id="upload-note"><svg class="icon"><use href="#i-shield"/></svg>上传后将继承所选密级，客户端仅对符合密级要求的用户展示。</p>
       <p class="form-error" id="upload-error" role="alert" hidden></p>
       <footer class="dialog-foot">
         <span class="form-hint" id="upload-hint">上传后可在右侧文档列表查看</span>
@@ -213,10 +214,94 @@
     </footer>
   </dialog>
 
+  <!-- 智能治理弹窗 -->
+  <dialog class="dialog" id="govern-dialog">
+    <div class="dialog-head">
+      <div><h2>智能治理</h2><p id="govern-sub"></p></div>
+      <button type="button" class="icon-btn" data-action="close-govern" aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="dialog-body">
+      <div class="govern-doc">
+        <span class="file-ico is-docx">DOC</span>
+        <div><b id="govern-doc-name"></b><small id="govern-doc-meta"></small></div>
+      </div>
+      <p class="govern-label">治理能力</p>
+      <label class="gov-option is-locked">
+        <input type="checkbox" checked disabled>
+        <span class="gov-option-copy"><b>文档智能切分</b><small>按语义切分为可召回的切片，治理必选，不可取消</small></span>
+        <span class="gov-option-tag">必选</span>
+      </label>
+      <label class="gov-option">
+        <input type="checkbox" id="govern-graph" checked>
+        <span class="gov-option-copy"><b>知识图谱</b><small>抽取实体与关系，构建知识图谱，提升关联召回效果</small></span>
+      </label>
+      <p class="form-note"><svg class="icon"><use href="#i-info"/></svg>治理完成后可在文档列表点击「已治理 · N 个切片」查看切块预览。</p>
+    </div>
+    <footer class="dialog-foot">
+      <span class="form-hint">治理过程约需数秒，原型为模拟执行</span>
+      <div class="foot-actions">
+        <button type="button" class="btn" data-action="close-govern">取消</button>
+        <button type="button" class="btn btn-primary" data-action="confirm-govern">开始治理</button>
+      </div>
+    </footer>
+  </dialog>
+
+  <!-- 切块预览弹窗 -->
+  <dialog class="dialog wide-dialog" id="chunk-dialog">
+    <div class="dialog-head">
+      <div><h2 id="chunk-title">切块预览</h2><p id="chunk-sub"></p></div>
+      <button type="button" class="icon-btn" data-action="close-chunks" aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="chunk-meta" id="chunk-meta"></div>
+    <div class="dialog-body chunk-body" id="chunk-list"></div>
+    <footer class="dialog-foot">
+      <span class="form-hint" id="chunk-count"></span>
+      <div class="foot-actions"><button type="button" class="btn" data-action="close-chunks">关闭</button></div>
+    </footer>
+  </dialog>
+
+  <!-- 召回测试弹窗 -->
+  <dialog class="dialog recall-dialog" id="recall-dialog">
+    <div class="dialog-head">
+      <div><h2>召回测试</h2><p>选择知识库、目录或文件作为召回范围，输入问题后查看命中的切片与相似度。</p></div>
+      <button type="button" class="icon-btn" data-action="close-recall" aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="recall-body">
+      <aside class="recall-scope">
+        <div class="recall-scope-head"><b>召回范围</b><span id="recall-scope-count">已选 0 篇文档</span></div>
+        <label class="search-box recall-search">
+          <svg class="icon"><use href="#i-search"/></svg>
+          <input type="search" id="recall-scope-search" placeholder="搜索知识库" spellcheck="false">
+        </label>
+        <div class="recall-scope-tree" id="recall-scope-tree"></div>
+      </aside>
+      <section class="recall-main">
+        <label class="field"><span>召回问题 <i>*</i></span>
+          <span class="input-wrap"><textarea id="recall-question" rows="3" placeholder="例如：外审不符合项整改的时限要求是什么？"></textarea></span>
+        </label>
+        <div class="recall-controls">
+          <label class="field"><span>返回切片数</span><span class="input-wrap"><select id="recall-topn">
+            <option value="3">3 条</option>
+            <option value="5" selected>5 条</option>
+            <option value="8">8 条</option>
+            <option value="10">10 条</option>
+          </select></span></label>
+          <button type="button" class="btn btn-primary recall-run" data-action="run-recall"><svg class="icon"><use href="#i-search"/></svg>开始召回</button>
+        </div>
+        <div class="recall-results" id="recall-results"></div>
+      </section>
+    </div>
+    <footer class="dialog-foot">
+      <span class="form-hint">召回范围支持多选知识库、目录与文件，仅检索已治理切片</span>
+      <div class="foot-actions"><button type="button" class="btn" data-action="close-recall">关闭</button></div>
+    </footer>
+  </dialog>
+
   <p class="toast" id="toast" hidden role="status" aria-live="polite"></p>
 
   <script src="../shared/uwork-data.js"></script>
   <script src="../shared/uwork-store.js"></script>
+  <script src="../shared/uwork-org-picker.js"></script>
   <script src="assets/admin.js"></script>
 </body>
 </html>
