@@ -153,12 +153,12 @@
   })();
 
   /**
-   * 兼容旧数据：模板目录从「所属部门」升级为「可见范围 + 数据密级 + 目录管理员」。
-   * 目录下模板的密级统一跟随目录，旧模板的密级按目录（或目录内最高密级）回填。
+   * 兼容旧数据：模板目录从「所属部门」升级为「可见范围 + 目录管理员」。
+   * 目录本身不设密级，模板的文件密级在每次上传 / 编辑时单独设置。
    */
   (function migrateTemplateFolders() {
     const folders = Array.isArray(db.templateFolders) ? db.templateFolders : (db.templateFolders = []);
-    const templates = Array.isArray(db.templates) ? db.templates : (db.templates = []);
+    if (!Array.isArray(db.templates)) db.templates = [];
     const presets = Array.isArray(seed.templateFolders) ? seed.templateFolders : [];
     const presetById = new Map(presets.map((folder) => [folder.id, folder]));
     let patched = false;
@@ -169,24 +169,17 @@
         folder.scope = preset ? deepClone(preset.scope) : { depts: [], users: [] };
         patched = true;
       }
-      if (!folder.level) {
-        const levelsHere = templates.filter((template) => template.folder === folder.id)
-          .map((template) => template.level).filter(Boolean).sort((a, b) => String(b).localeCompare(String(a)));
-        folder.level = (preset && preset.level) || levelsHere[0] || 'L2';
-        patched = true;
-      }
       if (!Array.isArray(folder.admins)) {
         folder.admins = preset && Array.isArray(preset.admins) ? preset.admins.slice() : [];
         patched = true;
       }
     });
 
-    /* 仅为预置目录补齐一次演示用的可见范围 / 密级 / 管理员，避免覆盖后续手动修改 */
+    /* 仅为预置目录补齐一次演示用的可见范围 / 管理员，避免覆盖后续手动修改 */
     if (db.meta.templateScopeSeed !== 1) {
       folders.forEach((folder) => {
         const preset = presetById.get(folder.id);
         if (!preset) return;
-        folder.level = preset.level || folder.level;
         folder.scope = deepClone(preset.scope || { depts: [], users: [] });
         folder.admins = Array.isArray(preset.admins) ? preset.admins.slice() : folder.admins;
         patched = true;
@@ -224,19 +217,7 @@
         model.capabilities = ['推理'];
         patched = true;
       }
-      if (!Array.isArray(model.modalities)) {
-        model.modalities = ['文本'];
-        patched = true;
-      } else {
-        if (model.modalities.indexOf('视觉') >= 0) {
-          model.modalities = model.modalities.map((item) => (item === '视觉' ? '图像' : item));
-          patched = true;
-        }
-        if (!model.modalities.length) {
-          model.modalities = ['文本'];
-          patched = true;
-        }
-      }
+      if (!Array.isArray(model.modalities)) { model.modalities = []; patched = true; }
       if (!model.context) { model.context = '128K'; patched = true; }
       const window = toNumber(model.context, 128000);
       if (!model.contextWindow) { model.contextWindow = window; patched = true; }
@@ -298,32 +279,6 @@
   function visible(items, userLevel) {
     return (items || []).filter((item) => canSee(userLevel, item.level));
   }
-
-  /**
-   * 兼容旧数据：文档模板与知识库资料引入「文件密级」后，
-   * 文件密级不得低于所属目录 / 知识库的密级，低于的直接回填到容器密级。
-   */
-  (function migrateFileLevels() {
-    let patched = false;
-    (db.templateFolders || []).forEach((folder) => {
-      const min = tplFolderMinLevel(folder.id);
-      (db.templates || []).forEach((template) => {
-        if (template.folder === folder.id && rank(template.level) < rank(min)) {
-          template.level = min;
-          patched = true;
-        }
-      });
-    });
-    (db.knowledgeBases || []).forEach((kb) => {
-      (kb.docs || []).forEach((doc) => {
-        if (rank(doc.level) < rank(kb.level)) {
-          doc.level = kb.level;
-          patched = true;
-        }
-      });
-    });
-    if (patched) save();
-  })();
 
   function userByName(username) {
     if (!username) return null;
@@ -515,31 +470,15 @@
     return kbAdminIds(kb).indexOf(user.id) >= 0;
   }
 
-  /* ---------------------------- 文档模板目录：可见范围 / 密级 / 管理员 ---------------------------- */
+  /* ---------------------------- 文档模板目录：可见范围 / 管理员 ---------------------------- */
   function tplFolderOf(template) {
     if (!template) return null;
     return (db.templateFolders || []).find((folder) => folder.id === template.folder) || null;
   }
 
-  /* 模板目录要求的密级下限：目录自身与所有上级目录中最高的密级 */
-  function tplFolderMinLevel(folderId) {
-    const trail = folderTrail(db.templateFolders || [], folderId);
-    if (!trail.length) return 'L2';
-    return trail.reduce((code, node) => (rank(node.level) > rank(code) ? (node.level || 'L2') : code), trail[0].level || 'L2');
-  }
-
-  /* 模板的文件密级：以模板自身密级为准，但不得低于所属目录的密级下限 */
+  /* 模板的文件密级：上传 / 编辑时单独设置，与所属目录无关 */
   function tplLevel(template) {
-    if (!template) return 'L2';
-    const folder = tplFolderOf(template);
-    const min = folder ? tplFolderMinLevel(folder.id) : 'L2';
-    return rank(template.level) >= rank(min) ? (template.level || min) : min;
-  }
-
-  /* 文件可选的密级：不低于容器（知识库 / 目录）密级 */
-  function levelsAtLeast(minCode) {
-    const minRank = rank(minCode || 'L1');
-    return levels.filter((level) => level.rank >= minRank);
+    return (template && template.level) || 'L2';
   }
 
   /* 单个目录的可见范围（超级管理员始终可见；范围为空表示全公司可见） */
@@ -554,15 +493,15 @@
     return scope.depts.some((deptId) => deptIdsWithChildren(deptId).indexOf(dep.id) >= 0);
   }
 
-  /* 目录是否可见：上级目录的可见范围与密级同样向下生效 */
+  /* 目录是否可见：上级目录的可见范围同样向下生效，目录自身不再设置密级 */
   function tplFolderVisible(folder, user) {
     if (!folder || !user) return false;
     if (user.role === '超级管理员') return true;
     const trail = folderTrail(db.templateFolders || [], folder.id);
-    return trail.every((node) => inTplScope(node, user) && canSee(user.level, node.level || 'L2'));
+    return trail.every((node) => inTplScope(node, user));
   }
 
-  /* 模板是否可见：目录可见范围 + 目录密级，且不低于目录下限的文件密级同样生效 */
+  /* 模板是否可见：所属目录的可见范围 + 模板自身的文件密级 */
   function canSeeTemplate(template, user) {
     if (!template || !user) return false;
     const folder = tplFolderOf(template);
@@ -577,18 +516,6 @@
     const admins = Array.isArray(folder.admins) ? folder.admins : [];
     if (admins.length) return admins.indexOf(user.id) >= 0;
     return !!folder.canEdit;
-  }
-
-  /* 目录密级变化后，把低于目录下限的模板密级提升到目录密级（不降低文件自身更高的密级） */
-  function syncTemplateLevels(folderId) {
-    const shift = (id) => {
-      const min = tplFolderMinLevel(id);
-      (db.templates || []).forEach((template) => {
-        if (template.folder === id && rank(template.level) < rank(min)) template.level = min;
-      });
-    };
-    shift(folderId);
-    descendants(db.templateFolders || [], folderId).forEach((child) => shift(child.id));
   }
 
   /* ---------------------------- 切片（智能切分结果） ---------------------------- */
@@ -676,16 +603,13 @@
     kbAdminLabel,
     kbScopeLabel,
     canManageKb,
-    /* 文档模板目录可见范围 / 密级 / 管理员 */
+    /* 文档模板目录可见范围 / 管理员 */
     tplFolderOf,
-    tplFolderMinLevel,
     tplLevel,
-    levelsAtLeast,
     inTplScope,
     tplFolderVisible,
     canSeeTemplate,
     canManageTplFolder,
-    syncTemplateLevels,
     /* 切片 */
     buildChunks,
     chunksOf

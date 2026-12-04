@@ -57,7 +57,7 @@
     knowledgeBases: [
       {
         id: 'kb1', name: '质量体系知识库', desc: 'ISO 9001 / GJB 9001C 体系文件、内审外审记录与质量问题案例。',
-        level: 'L3', owner: '张明', owners: ['u1'], admins: ['u1'], dept: '质量管理部',
+        owner: '张明', owners: ['u1'], admins: ['u1'], dept: '质量管理部',
         scope: { depts: ['dep2'], users: [] },
         updated: '2026-11-20', mine: true, canEdit: true,
         folders: [
@@ -80,7 +80,7 @@
       },
       {
         id: 'kb2', name: '保密制度知识库', desc: '保密制度、涉密人员管理、涉密载体登记与年度自查记录。',
-        level: 'L4', owner: '王芳', owners: ['u3'], admins: ['u3'], dept: '保密办公室',
+        owner: '王芳', owners: ['u3'], admins: ['u3'], dept: '保密办公室',
         scope: { depts: ['dep4'], users: [] },
         updated: '2026-11-19', mine: false, canEdit: false,
         folders: [
@@ -96,7 +96,7 @@
       },
       {
         id: 'kb3', name: '产品研发知识库', desc: '产品路线图、需求规格、结构设计规范与各阶段评审记录。',
-        level: 'L2', owner: '李思', owners: ['u2', 'u4'], admins: ['u2', 'u4'], dept: '产品研发部',
+        owner: '李思', owners: ['u2', 'u4'], admins: ['u2', 'u4'], dept: '产品研发部',
         scope: { depts: ['dep3'], users: [] },
         updated: '2026-11-21', mine: false, canEdit: false,
         folders: [
@@ -114,7 +114,7 @@
       },
       {
         id: 'kb4', name: '通用办公知识库', desc: '行政办公制度、差旅报销流程、常用表单与员工服务指南。',
-        level: 'L1', owner: '赵琳', owners: ['u6'], admins: ['u6'], dept: '综合管理部',
+        owner: '赵琳', owners: ['u6'], admins: ['u6'], dept: '综合管理部',
         scope: { depts: [], users: [] },
         updated: '2026-11-17', mine: false, canEdit: true,
         folders: [
@@ -130,7 +130,7 @@
       },
       {
         id: 'kb5', name: '公司制度库', desc: '公司治理、人事管理、财务审批与采购管理制度。',
-        level: 'L3', owner: '综合管理部', owners: [], admins: [], dept: '综合管理部',
+        owner: '综合管理部', owners: [], admins: [], dept: '综合管理部',
         scope: { depts: [], users: [] },
         updated: '2026-11-14', mine: false, canEdit: false,
         folders: [
@@ -145,7 +145,7 @@
       },
       {
         id: 'kb7', name: '保密管理制度库', desc: '面向秘密级员工开放的保密责任制、涉密载体与信息系统保密要求。',
-        level: 'L3', owner: '王芳', owners: ['u3'], admins: ['u3'], dept: '保密办公室',
+        owner: '王芳', owners: ['u3'], admins: ['u3'], dept: '保密办公室',
         scope: { depts: ['dep4', 'dep2'], users: [] },
         updated: '2026-11-18', mine: false, canEdit: false,
         folders: [
@@ -162,7 +162,7 @@
       },
       {
         id: 'kb6', name: '董事会会议纪要', desc: '董事会、经营分析会会议纪要与决议事项跟踪。',
-        level: 'L5', owner: '董事会办公室', owners: [], admins: [], dept: '综合管理部',
+        owner: '董事会办公室', owners: [], admins: [], dept: '综合管理部',
         scope: { depts: ['dep1', 'dep6'], users: [] },
         updated: '2026-11-13', mine: false, canEdit: false,
         folders: [{ id: 'kb6f1', name: '会议纪要', parent: null }],
@@ -171,20 +171,20 @@
         ]
       }
     ],
-    /* 模板目录：level / scope / admins 为目录级设置，目录下模板统一继承。
-       scope 为空表示全公司可见；子目录同时受上级目录的可见范围与密级约束。 */
+    /* 模板目录：scope / admins 为目录级设置；目录本身不设密级，
+       模板的文件密级在上传 / 编辑时单独设置。scope 为空表示全公司可见。 */
     templateFolders: [
-      { id: 'tf0', name: '未分类', parent: null, canEdit: true, owner: '系统管理员', level: 'L2', scope: { depts: [], users: [] }, admins: ['u5'] },
-      { id: 'tf1', name: '质量管理', parent: null, canEdit: true, owner: '张明', level: 'L3', scope: { depts: [], users: [] }, admins: ['u1'] },
-      { id: 'tf11', name: '体系文件', parent: 'tf1', canEdit: true, owner: '张明', level: 'L3', scope: { depts: [], users: [] }, admins: ['u1'] },
-      { id: 'tf12', name: '质量记录', parent: 'tf1', canEdit: true, owner: '张明', level: 'L3', scope: { depts: [], users: [] }, admins: ['u1'] },
-      { id: 'tf2', name: '保密管理', parent: null, canEdit: false, owner: '王芳', level: 'L4', scope: { depts: ['dep4'], users: [] }, admins: ['u3'] },
-      { id: 'tf3', name: '产品研发', parent: null, canEdit: true, owner: '李思', level: 'L2', scope: { depts: [], users: [] }, admins: ['u2'] },
-      { id: 'tf31', name: '需求与方案', parent: 'tf3', canEdit: true, owner: '李思', level: 'L2', scope: { depts: [], users: [] }, admins: ['u2'] },
-      { id: 'tf32', name: '设计输出', parent: 'tf3', canEdit: true, owner: '陈浩', level: 'L3', scope: { depts: [], users: [] }, admins: ['u4'] },
-      { id: 'tf4', name: '行政办公', parent: null, canEdit: true, owner: '赵琳', level: 'L1', scope: { depts: [], users: [] }, admins: ['u6'] },
-      { id: 'tf5', name: '人力资源', parent: null, canEdit: false, owner: '综合管理部', level: 'L2', scope: { depts: ['dep1'], users: [] }, admins: ['u6'] },
-      { id: 'tf6', name: '项目管理', parent: null, canEdit: true, owner: '李思', level: 'L2', scope: { depts: [], users: [] }, admins: ['u2'] }
+      { id: 'tf0', name: '未分类', parent: null, canEdit: true, owner: '系统管理员', scope: { depts: [], users: [] }, admins: ['u5'] },
+      { id: 'tf1', name: '质量管理', parent: null, canEdit: true, owner: '张明', scope: { depts: [], users: [] }, admins: ['u1'] },
+      { id: 'tf11', name: '体系文件', parent: 'tf1', canEdit: true, owner: '张明', scope: { depts: [], users: [] }, admins: ['u1'] },
+      { id: 'tf12', name: '质量记录', parent: 'tf1', canEdit: true, owner: '张明', scope: { depts: [], users: [] }, admins: ['u1'] },
+      { id: 'tf2', name: '保密管理', parent: null, canEdit: false, owner: '王芳', scope: { depts: ['dep4'], users: [] }, admins: ['u3'] },
+      { id: 'tf3', name: '产品研发', parent: null, canEdit: true, owner: '李思', scope: { depts: [], users: [] }, admins: ['u2'] },
+      { id: 'tf31', name: '需求与方案', parent: 'tf3', canEdit: true, owner: '李思', scope: { depts: [], users: [] }, admins: ['u2'] },
+      { id: 'tf32', name: '设计输出', parent: 'tf3', canEdit: true, owner: '陈浩', scope: { depts: [], users: [] }, admins: ['u4'] },
+      { id: 'tf4', name: '行政办公', parent: null, canEdit: true, owner: '赵琳', scope: { depts: [], users: [] }, admins: ['u6'] },
+      { id: 'tf5', name: '人力资源', parent: null, canEdit: false, owner: '综合管理部', scope: { depts: ['dep1'], users: [] }, admins: ['u6'] },
+      { id: 'tf6', name: '项目管理', parent: null, canEdit: true, owner: '李思', scope: { depts: [], users: [] }, admins: ['u2'] }
     ],
     skillFolders: [
       { id: 'sf0', name: '未分类', parent: null, owner: '系统管理员', desc: '尚未归入目录的技能与本地安装技能' },
@@ -251,12 +251,12 @@
     /* 模型：providerId 关联供应商（为空表示自研 / 本地部署等内置模型），
        published 表示是否已发布到客户端，发布时必须单独设置模型密级 level */
     models: [
-      { id: 'm1', modelId: 'uwork-1.5-pro', name: 'UWork-1.5-Pro', provider: 'UWork 自研', providerId: null, group: 'uwork', type: '文本', capabilities: ['推理', '工具'], modalities: ['文本'], context: '128K', contextWindow: 128000, maxInput: 128000, maxOutput: 16384, level: 'L2', status: '启用', published: true, isDefault: true, desc: '通用复杂任务，兼顾推理质量与响应速度' },
-      { id: 'm2', modelId: 'uwork-1.5-flash', name: 'UWork-1.5-Flash', provider: 'UWork 自研', providerId: null, group: 'uwork', type: '文本', capabilities: ['工具'], modalities: ['文本'], context: '128K', contextWindow: 128000, maxInput: 128000, maxOutput: 16384, level: 'L1', status: '启用', published: true, isDefault: false, desc: '轻量快速，适合日常问答与摘要' },
-      { id: 'm3', modelId: 'uwork-reasoner', name: 'UWork-Reasoner', provider: 'UWork 自研', providerId: null, group: 'uwork', type: '文本', capabilities: ['推理'], modalities: ['文本'], context: '256K', contextWindow: 256000, maxInput: 256000, maxOutput: 32768, level: 'L3', status: '启用', published: true, isDefault: false, desc: '深度推理，适合质量分析与方案论证' },
-      { id: 'm4', modelId: 'uwork-vision', name: 'UWork-Vision', provider: 'UWork 自研', providerId: null, group: 'uwork', type: '文本', capabilities: ['推理'], modalities: ['文本', '图像'], context: '32K', contextWindow: 32000, maxInput: 32000, maxOutput: 8192, level: 'L2', status: '启用', published: true, isDefault: false, desc: '图文理解，支持图纸与扫描件解析' },
-      { id: 'm5', modelId: 'uwork-code', name: 'UWork-Code', provider: 'UWork 自研', providerId: null, group: 'uwork', type: '文本', capabilities: ['工具'], modalities: ['文本'], context: '128K', contextWindow: 128000, maxInput: 128000, maxOutput: 16384, level: 'L3', status: '启用', published: true, isDefault: false, desc: '代码理解与生成，支持私有仓库' },
-      { id: 'm6', modelId: 'uwork-local-7b', name: 'UWork-Local-7B', provider: '本地部署', providerId: null, group: 'local', type: '文本', capabilities: [], modalities: ['文本'], context: '32K', contextWindow: 32000, maxInput: 32000, maxOutput: 8192, level: 'L4', status: '停用', published: false, isDefault: false, desc: '内网离线部署，数据不出域' }
+      { id: 'm1', modelId: 'uwork-1.5-pro', name: 'UWork-1.5-Pro', provider: 'UWork 自研', providerId: null, group: 'uwork', type: '文本', capabilities: ['推理', '工具'], modalities: [], context: '128K', contextWindow: 128000, maxInput: 128000, maxOutput: 16384, level: 'L2', status: '启用', published: true, isDefault: true, desc: '通用复杂任务，兼顾推理质量与响应速度' },
+      { id: 'm2', modelId: 'uwork-1.5-flash', name: 'UWork-1.5-Flash', provider: 'UWork 自研', providerId: null, group: 'uwork', type: '文本', capabilities: ['工具'], modalities: [], context: '128K', contextWindow: 128000, maxInput: 128000, maxOutput: 16384, level: 'L1', status: '启用', published: true, isDefault: false, desc: '轻量快速，适合日常问答与摘要' },
+      { id: 'm3', modelId: 'uwork-reasoner', name: 'UWork-Reasoner', provider: 'UWork 自研', providerId: null, group: 'uwork', type: '文本', capabilities: ['推理'], modalities: [], context: '256K', contextWindow: 256000, maxInput: 256000, maxOutput: 32768, level: 'L3', status: '启用', published: true, isDefault: false, desc: '深度推理，适合质量分析与方案论证' },
+      { id: 'm4', modelId: 'uwork-vision', name: 'UWork-Vision', provider: 'UWork 自研', providerId: null, group: 'uwork', type: '文本', capabilities: ['推理'], modalities: ['视觉'], context: '32K', contextWindow: 32000, maxInput: 32000, maxOutput: 8192, level: 'L2', status: '启用', published: true, isDefault: false, desc: '图文理解，支持图纸与扫描件解析' },
+      { id: 'm5', modelId: 'uwork-code', name: 'UWork-Code', provider: 'UWork 自研', providerId: null, group: 'uwork', type: '文本', capabilities: ['工具'], modalities: [], context: '128K', contextWindow: 128000, maxInput: 128000, maxOutput: 16384, level: 'L3', status: '启用', published: true, isDefault: false, desc: '代码理解与生成，支持私有仓库' },
+      { id: 'm6', modelId: 'uwork-local-7b', name: 'UWork-Local-7B', provider: '本地部署', providerId: null, group: 'local', type: '文本', capabilities: [], modalities: [], context: '32K', contextWindow: 32000, maxInput: 32000, maxOutput: 8192, level: 'L4', status: '停用', published: false, isDefault: false, desc: '内网离线部署，数据不出域' }
     ],
     skills: [
       { id: 's1', name: '公文写作', folder: 'sf11', category: '公文与会务', level: 'L1', version: '2.3.0', status: '启用', featured: true, desc: '按党政机关公文格式起草通知、请示、函与报告', runs: 1248, pkg: { name: '公文写作-v2.3.0.zip', size: '2.8 MB', uploaded: '2026-11-18 10:24' } },

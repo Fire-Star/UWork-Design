@@ -208,7 +208,7 @@
     return DB.templates.find((item) => item.id === id) || null;
   }
   function visibleKbs() {
-    return Store.visible(DB.knowledgeBases, state.user.level)
+    return DB.knowledgeBases
       .filter((kb) => Store.inKbScope(kb, state.user) || Store.canManageKb(kb, state.user));
   }
   function visibleDocs(kb) {
@@ -702,22 +702,18 @@
     ).join('');
   }
 
-  /* 文件密级：不低于容器（知识库 / 目录）密级，且不高于账号密级；默认取容器密级 */
+  /* 文件密级：上传 / 编辑时单独设置，不高于账号密级 */
   function fileLevelOptions(selected, minCode) {
-    const minRank = Store.rank(minCode);
+    const minRank = minCode ? Store.rank(minCode) : 1;
     const limit = Store.rank(state.user.level);
     const list = LEVELS.filter((level) => level.rank >= minRank && level.rank <= limit);
-    const picked = list.some((level) => level.code === selected) ? selected : (list[0] ? list[0].code : minCode);
+    const picked = list.some((level) => level.code === selected) ? selected : (list[0] ? list[0].code : (minCode || 'L1'));
     return list.map((level) =>
       '<option value="' + level.code + '"' + (picked === level.code ? ' selected' : '') + '>' +
       esc(level.name) + '级</option>'
     ).join('');
   }
 
-  /* 提交前兜底：文件密级不得低于容器密级 */
-  function clampFileLevel(level, minCode) {
-    return Store.rank(level) >= Store.rank(minCode) ? (level || minCode) : minCode;
-  }
   function formatSize(bytes) {
     if (!bytes) return '—';
     if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + ' KB';
@@ -924,8 +920,6 @@
   }
 
   function populateSelects() {
-    const kbLevel = $('#new-kb-level');
-    if (kbLevel) kbLevel.innerHTML = levelOptions(state.user.level === 'L3' ? 'L3' : 'L2');
     const connLevel = $('#new-connector-level');
     if (connLevel) connLevel.innerHTML = levelOptions(state.user.level === 'L3' ? 'L3' : 'L2');
     const connFolder = $('#new-connector-folder');
@@ -1542,7 +1536,7 @@
         '<button type="button" class="model-option' + (model.id === state.modelId ? ' is-active' : '') + '" data-model-id="' + model.id + '">' +
           '<span class="model-spark">' + icon('sparkles') + '</span>' +
           '<span class="model-option-copy"><b>' + esc(model.name) + '</b><small>' + esc(model.desc) + ' · ' + esc(model.provider) + '</small></span>' +
-          levelBadge(model.level) + icon('check', 'check') +
+          icon('check', 'check') +
         '</button>'
       ).join('') +
       '<div class="model-menu-foot">模型可用范围由管理端「模型管理」统一配置</div>';
@@ -3237,7 +3231,7 @@
       const kb = findKb(state.kbDetail);
       if (!kb) return;
       if (!state.uploadDocs.length) { toast('请先选择要上传的资料文件'); return; }
-      const level = clampFileLevel(fieldOf(form, 'level').value, kb.level);
+      const level = fieldOf(form, 'level').value || 'L2';
       addKbDocs(state.uploadDocs, level, fieldOf(form, 'folder').value);
     });
 
@@ -3257,7 +3251,6 @@
         id: 'kb-' + Date.now(),
         name: name,
         desc: fieldOf(form, 'desc').value.trim() || '暂无描述',
-        level: fieldOf(form, 'level').value,
         owner: adminLabel,
         owners: adminIds,
         admins: adminIds,
@@ -3295,7 +3288,6 @@
         form.dataset.created = folderId;
         kb.updated = today();
       } else {
-        const level = fieldOf(form, 'level') ? fieldOf(form, 'level').value : 'L2';
         const scope = state.folderPickers ? state.folderPickers.scope.getValue() : { depts: [], users: [] };
         const adminIds = state.folderPickers ? state.folderPickers.admins.getValue().users.slice() : [state.user.id];
         if (adminIds.indexOf(state.user.id) < 0) adminIds.unshift(state.user.id);
@@ -3306,7 +3298,6 @@
           parent: fieldOf(form, 'parent').value || null,
           canEdit: true,
           owner: adminLabel,
-          level: level || 'L2',
           scope: scope,
           admins: adminIds,
           dept: Store.deptName(scope.depts[0]) || ''
@@ -3340,7 +3331,7 @@
         if (!template) return;
         template.name = name;
         template.folder = folder.id;
-        template.level = clampFileLevel(fieldOf(form, 'level').value, Store.tplFolderMinLevel(folder.id));
+        template.level = fieldOf(form, 'level').value || 'L2';
         template.updated = today();
         Store.save();
         closeDialog($('#new-template-dialog'));
@@ -3359,7 +3350,7 @@
         folder: folder.id,
         ext: extOf(file.name),
         size: formatSize(file.size),
-        level: clampFileLevel(fieldOf(form, 'level').value, Store.tplFolderMinLevel(folder.id)),
+        level: fieldOf(form, 'level').value || 'L2',
         owner: state.user.name,
         updated: today()
       };
@@ -3429,16 +3420,6 @@
       drop.classList.remove('is-drag');
       if (event.dataTransfer.files && event.dataTransfer.files[0]) setUploadFile(event.dataTransfer.files[0]);
     });
-    /* 切换所属目录后，文件密级只能从该目录（含上级）密级起选 */
-    const tplFolderSelect = $('#new-template-folder');
-    if (tplFolderSelect) {
-      tplFolderSelect.addEventListener('change', () => {
-        const levelSelect = $('#new-template-level');
-        if (!levelSelect) return;
-        const min = Store.tplFolderMinLevel(tplFolderSelect.value);
-        levelSelect.innerHTML = fileLevelOptions(levelSelect.value, min);
-      });
-    }
   }
 
   function setUploadFile(file) {
@@ -3499,7 +3480,7 @@
       const kbKey = 'kb:' + kb.id;
       const descendants = [];
       meta.set(kbKey, {
-        key: kbKey, kind: 'kb', name: kb.name, level: kb.level,
+        key: kbKey, kind: 'kb', name: kb.name,
         parentKey: null, descendants: descendants, path: kb.name
       });
       const addFolder = (folder, parentKey) => {
@@ -3517,7 +3498,7 @@
           childKeys.push(docKey);
         });
         meta.set(key, {
-          key: key, kind: 'folder', name: folder.name, level: kb.level,
+          key: key, kind: 'folder', name: folder.name,
           parentKey: parentKey, descendants: childKeys.slice(),
           path: kb.name + ' / ' + folder.name, kbName: kb.name
         });
@@ -3577,7 +3558,7 @@
   function renderKbPicker() {
     if (!state.picker || state.picker.type !== 'kb') return;
     const query = state.picker.query.trim().toLowerCase();
-    const parts = ['<div class="picker-note">' + icon('shield') + '当前账号 ' + esc(state.user.name) + ' · ' + Store.level(state.user.level).name + '级，仅展示该密级及以下的知识库内容。</div>'];
+    const parts = ['<div class="picker-note">' + icon('shield') + '当前账号 ' + esc(state.user.name) + ' · ' + Store.level(state.user.level).name + '级，知识库与目录按可见范围展示，文档按文件密级过滤。</div>'];
     let count = 0;
     visibleKbs().forEach((kb) => {
       const docs = includedKbDocs(kb, query);
@@ -3610,7 +3591,7 @@
       const expanded = state.picker.expanded.has(kbKey) || !!query;
       parts.push(pickerRow({
         key: kbKey, depth: 0, name: kb.name,
-        kind: 'kb', level: kb.level, count: docs.length + ' 篇',
+        kind: 'kb', count: docs.length + ' 篇',
         hasChildren: rootChildren.length > 0
       }));
       if (expanded && rootChildren.length) parts.push('<div>' + rootChildren.join('') + '</div>');
@@ -3700,7 +3681,7 @@
     if (!state.user) return;
     if (state.kbDetail) {
       const kb = findKb(state.kbDetail);
-      if (!kb || !Store.canSee(state.user.level, kb.level)) {
+      if (!kb) {
         state.kbDetail = null;
       } else {
         renderKbDetail();
@@ -3710,11 +3691,7 @@
     const visible = visibleKbs();
     const navCount = $('#nav-kb-count');
     if (navCount) navCount.textContent = visible.length;
-    const hiddenKbs = DB.knowledgeBases.length - visible.length;
-    const hiddenDocs = DB.knowledgeBases.reduce((total, kb) => {
-      if (!Store.canSee(state.user.level, kb.level)) return total;
-      return total + (kb.docs.length - visibleDocs(kb).length);
-    }, 0);
+    const hiddenDocs = visible.reduce((total, kb) => total + (kb.docs.length - visibleDocs(kb).length), 0);
     const level = Store.level(state.user.level);
     $('#knowledge-root').innerHTML =
       '<div class="page">' +
@@ -3722,7 +3699,7 @@
           '<div>' +
             '<div class="page-kicker">KNOWLEDGE BASE</div>' +
             '<h1>知识库</h1>' +
-            '<p>这里是你能访问的企业知识资产。按「可见范围 + 数据密级」授权，可新建知识库、上传资料并执行智能治理。</p>' +
+            '<p>这里是你能访问的企业知识资产。知识库与目录按可见范围授权，文档按文件密级过滤，可新建知识库、上传资料并执行智能治理。</p>' +
           '</div>' +
           '<div class="page-actions">' +
             '<label class="search-field">' + icon('search') + '<input type="search" id="kb-search" placeholder="搜索知识库" value="' + esc(state.kbQuery) + '" spellcheck="false"></label>' +
@@ -3742,8 +3719,8 @@
         '</div>' +
         '<div class="kb-grid" id="kb-grid"></div>' +
         '<div id="kb-empty" hidden></div>' +
-        (hiddenKbs || hiddenDocs ? '<div class="filtered-note">' + icon('lock') +
-          '按密级过滤：另有 <b>' + hiddenKbs + '</b> 个知识库、<b>' + hiddenDocs + '</b> 篇文档高于你的账号密级（' + level.name + '级），未在当前页面展示。' +
+        (hiddenDocs ? '<div class="filtered-note">' + icon('lock') +
+          '按密级过滤：另有 <b>' + hiddenDocs + '</b> 篇文档高于你的账号密级（' + level.name + '级），未在当前页面展示。' +
         '</div>' : '') +
       '</div>';
     paintKbGrid();
@@ -3764,7 +3741,7 @@
       const hidden = kb.docs.length - docs.length;
       const tone = ['tone-amber', 'tone-blue', 'tone-emerald', 'tone-violet'][index % 4];
       return '<button type="button" class="kb-card" data-open-kb="' + kb.id + '">' +
-        '<span class="kb-card-top"><span class="kb-ico ' + tone + '">' + icon('book') + '</span>' + levelBadge(kb.level) +
+        '<span class="kb-card-top"><span class="kb-ico ' + tone + '">' + icon('book') + '</span>' +
           (kb.cloud ? '<span class="tag tag-green">' + icon('cloud') + '云端</span>' : '') + '</span>' +
         '<h3>' + esc(kb.name) + '</h3>' +
         '<p>' + esc(kb.desc) + '</p>' +
@@ -3792,10 +3769,6 @@
   function openKb(id) {
     const kb = findKb(id);
     if (!kb) return;
-    if (!Store.canSee(state.user.level, kb.level)) {
-      toast('该知识库密级高于你的账号密级，无法访问');
-      return;
-    }
     state.kbDetail = id;
     state.kbFolder = 'all';
     state.kbDocQuery = '';
@@ -3806,12 +3779,6 @@
   function renderKbDetail() {
     const kb = findKb(state.kbDetail);
     if (!kb) { state.kbDetail = null; renderKnowledge(); return; }
-    if (!Store.canSee(state.user.level, kb.level)) {
-      state.kbDetail = null;
-      renderKnowledge();
-      toast('该知识库密级高于你的账号密级');
-      return;
-    }
     const docs = visibleDocs(kb);
     const hiddenDocs = kb.docs.length - docs.length;
     const governed = docs.filter((doc) => doc.governed).length;
@@ -3840,7 +3807,7 @@
             '<div>' +
               '<h1>' + esc(kb.name) + '</h1>' +
               '<p>' + esc(kb.desc) + '</p>' +
-              '<div class="detail-meta">' + levelBadge(kb.level) + permBadge(kb) +
+              '<div class="detail-meta">' + permBadge(kb) +
                 '<span title="可见范围">' + icon('building') + esc(Store.kbScopeLabel(kb)) + '</span>' +
                 '<span title="知识库管理员">' + icon('user') + esc(Store.kbAdminLabel(kb)) + '</span>' +
                 '<span>' + icon('clock') + '更新于 ' + esc(kb.updated) + '</span>' +
@@ -4005,8 +3972,8 @@
     form.reset();
     populateSelects();
     mountNewKbPickers();
-    const note = $('#new-kb-level-note');
-    if (note) note.innerHTML = '<svg class="icon"><use href="#i-shield"/></svg>你默认为知识库管理员且不可移除；数据密级不能高于你的账号密级（' + esc(Store.level(state.user.level).name) + '级）。';
+    const note = $('#new-kb-note');
+    if (note) note.innerHTML = '<svg class="icon"><use href="#i-shield"/></svg>你默认为知识库管理员且不可移除；知识库按可见范围授权，文档在上传时单独设置文件密级。';
     openDialog($('#new-kb-dialog'));
     setTimeout(() => fieldOf(form, 'name').focus(), 60);
   }
@@ -4043,7 +4010,7 @@
   }
 
   /* ------------------------------ 上传知识文档 ------------------------------ */
-  /* 上传弹窗：选择所属目录与文件密级，密级只能选知识库密级及以上的级别 */
+  /* 上传弹窗：选择所属目录与文件密级，知识库本身不设密级 */
   function openUploadDocDialog() {
     const kb = findKb(state.kbDetail);
     if (!kb) return;
@@ -4058,18 +4025,17 @@
     $('#kb-doc-drop').classList.remove('is-drag');
     const selectedFolder = state.kbFolder !== 'all' ? state.kbFolder : '';
     $('#kb-doc-folder').innerHTML = '<option value="">根目录</option>' + folderOptionsHtml(kb.folders, selectedFolder, null, 0);
-    $('#kb-doc-level').innerHTML = fileLevelOptions(kb.level, kb.level);
-    const base = Store.level(kb.level);
-    $('#upload-doc-sub').textContent = '资料密级不能低于知识库密级（' + base.name + '级），可按涉密程度上调。';
-    $('#kb-doc-level-note').innerHTML = icon('shield') + '可选密级从知识库密级（<b>' + esc(base.name) + '级</b>）起，' +
-      '向上可选更高密级；可见范围仍跟随知识库。';
+    $('#kb-doc-level').innerHTML = fileLevelOptions('L2');
+    $('#upload-doc-sub').textContent = '资料上传时单独设置文件密级，客户端按账号密级过滤可见文档。';
+    $('#kb-doc-level-note').innerHTML = icon('shield') + '文件密级独立于知识库设置，可选密级不高于你的账号密级（<b>' +
+      esc(Store.level(state.user.level).name) + '级</b>）；可见范围仍跟随知识库。';
     openDialog($('#upload-doc-dialog'));
   }
 
   function addKbDocs(files, level, folderId) {
     const kb = findKb(state.kbDetail);
     if (!kb || !files || !files.length) return;
-    const docLevel = clampFileLevel(level, kb.level);
+    const docLevel = level || 'L2';
     const folder = folderId === undefined
       ? (state.kbFolder === 'all' ? null : state.kbFolder)
       : (folderId || null);
@@ -4125,14 +4091,13 @@
     const isKb = type === 'kb';
     const scopeMount = $('#new-folder-scope');
     const adminMount = $('#new-folder-admins');
-    const levelField = $('#new-folder-level-field');
     const scopeField = $('#new-folder-scope-field');
     const adminField = $('#new-folder-admins-field');
     const note = $('#new-folder-note');
     state.folderPickers = null;
     if (scopeMount) scopeMount.innerHTML = '';
     if (adminMount) adminMount.innerHTML = '';
-    const tplOnly = [levelField, scopeField, adminField, note];
+    const tplOnly = [scopeField, adminField, note];
     tplOnly.forEach((node) => { if (node) node.hidden = isKb; });
     form.reset();
     delete form.dataset.created;
@@ -4146,12 +4111,10 @@
       $('#new-folder-parent').innerHTML = '<option value="">根目录</option>' + folderOptionsHtml(kb.folders, state.kbFolder !== 'all' ? state.kbFolder : '', null, 0);
     } else {
       state.folderContext = { type: 'tpl' };
-      $('#new-folder-sub').textContent = '模板目录支持可见范围、数据密级与目录管理员，目录下模板统一继承。';
+      $('#new-folder-sub').textContent = '模板目录支持可见范围与目录管理员；文件密级在每次上传模板时单独设置。';
       const editable = DB.templateFolders.filter((folder) => canManageTplFolder(folder));
       $('#new-folder-parent').innerHTML = '<option value="">根目录</option>' + tplFolderSelectHtml(state.tplFolder !== 'all' ? state.tplFolder : '', (folder) => canManageTplFolder(folder));
       const preset = editable.find((folder) => folder.id === state.tplFolder) || null;
-      const levelSelect = $('#new-folder-level');
-      if (levelSelect) levelSelect.innerHTML = levelOptions(preset ? preset.level : 'L2');
       mountNewTplFolderPickers(preset);
     }
 
@@ -4216,7 +4179,7 @@
         childKeys.push(tplKey);
       });
       meta.set(key, {
-        key: key, kind: 'tplfolder', name: folder.name, level: folder.level || 'L1',
+        key: key, kind: 'tplfolder', name: folder.name,
         parentKey: parentKey, descendants: childKeys.slice(), path: folder.name
       });
       return [key].concat(childKeys);
@@ -4328,7 +4291,7 @@
     const canCreateTpl = visibleFolders.some((folder) => canManageTplFolder(folder));
     const currentList = templatesInFolder(state.tplFolder);
     const folderMeta = selected
-      ? levelBadge(selected.level) + ' <span class="muted">可见范围 ' + esc(Store.kbScopeLabel(selected)) +
+      ? '<span class="muted">可见范围 ' + esc(Store.kbScopeLabel(selected)) +
         ' · 管理员 ' + esc(tplAdminNames(selected) || '超级管理员') + '</span>'
       : '';
     let tree = '<button type="button" class="tree-row' + (state.tplFolder === 'all' ? ' is-active' : '') + '" data-tplfolder="all">' +
@@ -4353,7 +4316,7 @@
           '<div>' +
             '<div class="page-kicker">DOCUMENT TEMPLATE</div>' +
             '<h1>文档模板</h1>' +
-            '<p>按目录层级管理标准模板。模板的数据密级与可见范围继承自所属目录，你可以使用全部可见模板，仅能编辑有管理权限的目录与模板。</p>' +
+            '<p>按目录层级管理标准模板。模板的可见范围继承自所属目录，文件密级在上传时单独设置；你可以使用全部可见模板，仅能编辑有管理权限的目录与模板。</p>' +
           '</div>' +
           '<div class="page-actions">' +
             '<label class="search-field">' + icon('search') + '<input type="search" id="tpl-search" placeholder="搜索模板" value="' + esc(state.tplQuery) + '" spellcheck="false"></label>' +
@@ -4378,7 +4341,7 @@
             '<div class="table-empty" id="tpl-empty" hidden>没有符合条件的模板</div>' +
           '</section>' +
         '</div>' +
-        (hidden ? '<div class="filtered-note">' + icon('shield') + '另有 <b>' + hidden + '</b> 个模板因目录可见范围或密级限制未展示（当前账号 ' + level.name + '级）。</div>' : '') +
+        (hidden ? '<div class="filtered-note">' + icon('shield') + '另有 <b>' + hidden + '</b> 个模板因目录可见范围或文件密级限制未展示（当前账号 ' + level.name + '级）。</div>' : '') +
       '</div>';
     paintTplRows();
   }
@@ -4415,7 +4378,7 @@
   function useTemplate(id) {
     const template = findTemplate(id);
     if (!template) return;
-    if (!Store.canSeeTemplate(template, state.user)) { toast('该模板不在你的可见范围或密级低于目录要求'); return; }
+    if (!Store.canSeeTemplate(template, state.user)) { toast('该模板不在你的可见范围，或文件密级高于你的账号密级'); return; }
     const added = addAttachment({
       key: 'template:' + template.id, kind: 'template', name: template.name,
       level: Store.tplLevel(template), meta: '模板', ext: template.ext
@@ -4443,15 +4406,14 @@
     $('#template-drop').hidden = !!editing;
     $('#new-template-title').textContent = editing ? '编辑文档模板' : '新建文档模板';
     $('#new-template-sub').textContent = editing
-      ? '修改模板名称、所属目录与数据密级，数据密级不能低于所属目录密级。如需替换文件，请关闭后重新上传。'
-      : '上传 Word 或 Excel 模板，保存后会在客户端模板库中展示；数据密级不能低于所属目录密级。';
+      ? '修改模板名称、所属目录与文件密级。如需替换文件，请关闭后重新上传。'
+      : '上传 Word 或 Excel 模板，保存后会在客户端模板库中展示；文件密级在上传时单独设置。';
     const editable = DB.templateFolders.filter((folder) => canManageTplFolder(folder));
     const preferred = editing ? editing.folder : (state.tplFolder !== 'all' ? state.tplFolder : '');
     const selected = editable.some((folder) => folder.id === preferred) ? preferred : (editable[0] ? editable[0].id : '');
     $('#new-template-folder').innerHTML = tplFolderSelectHtml(selected, (folder) => canManageTplFolder(folder));
-    const folderMin = Store.tplFolderMinLevel(selected);
     const levelSelect = $('#new-template-level');
-    if (levelSelect) levelSelect.innerHTML = fileLevelOptions(editing ? editing.level : folderMin, folderMin);
+    if (levelSelect) levelSelect.innerHTML = fileLevelOptions(editing ? editing.level : 'L2');
     if (editing) {
       fieldOf(form, 'name').value = editing.name;
       fieldOf(form, 'folder').value = selected;

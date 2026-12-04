@@ -285,7 +285,7 @@
             <div><b>当前账号密级：<span id="clearance-pop-level">秘密级</span></b><small>仅可访问秘密级及以下的业务数据</small></div>
           </div>
           <ul class="clearance-rules">
-            <li><span class="dot ok"></span>知识库、文档、模板按创建时密级自动过滤</li>
+            <li><span class="dot ok"></span>知识文档与文档模板按文件密级自动过滤</li>
             <li><span class="dot ok"></span>高于账号密级的内容不会出现在选择器中</li>
             <li><span class="dot ok"></span>每次调用都会记录审计日志</li>
           </ul>
@@ -507,10 +507,9 @@
     <form class="dialog-form" id="new-kb-form">
       <label class="field"><span>知识库名称 <i>*</i></span><span class="input-wrap"><input name="name" type="text" maxlength="40" placeholder="例如：质量体系知识库" required></span></label>
       <label class="field"><span>知识库描述</span><span class="input-wrap textarea-wrap"><textarea name="desc" rows="3" maxlength="120" placeholder="简要说明知识库包含的内容与使用场景"></textarea></span></label>
-      <label class="field"><span>数据密级</span><span class="input-wrap"><select name="level" id="new-kb-level"></select></span></label>
       <div class="field"><span>可见范围</span><div id="new-kb-scope"></div></div>
       <div class="field"><span>知识库管理员 <i>*</i></span><div id="new-kb-admins"></div></div>
-      <p class="form-note" id="new-kb-level-note"><svg class="icon"><use href="#i-shield"/></svg>你默认为知识库管理员且不可移除；数据密级不能高于你的账号密级（秘密级）。</p>
+      <p class="form-note" id="new-kb-note"><svg class="icon"><use href="#i-shield"/></svg>你默认为知识库管理员且不可移除；知识库按可见范围授权，文档在上传时单独设置文件密级。</p>
       <footer class="form-actions">
         <button type="button" class="btn" data-action="close-new-kb">取消</button>
         <button type="submit" class="btn btn-primary">创建知识库</button>
@@ -573,10 +572,9 @@
     <form class="dialog-form" id="new-folder-form">
       <label class="field"><span>目录名称 <i>*</i></span><span class="input-wrap"><input name="name" type="text" maxlength="30" placeholder="例如：2027 年质量目标" required></span></label>
       <label class="field"><span>上级目录</span><span class="input-wrap"><select name="parent" id="new-folder-parent"></select></span></label>
-      <label class="field" id="new-folder-level-field"><span>数据密级</span><span class="input-wrap"><select name="level" id="new-folder-level"></select></span></label>
       <div class="field" id="new-folder-scope-field"><span>可见范围</span><div id="new-folder-scope"></div></div>
       <div class="field" id="new-folder-admins-field"><span>目录管理员 <i>*</i></span><div id="new-folder-admins"></div></div>
-      <p class="form-note" id="new-folder-note"><svg class="icon"><use href="#i-shield"/></svg>目录管理员默认包含你且不可移除；可添加可见范围内的人员，子目录与模板的可见范围随目录同步，其中文件密级不得低于目录密级。</p>
+      <p class="form-note" id="new-folder-note"><svg class="icon"><use href="#i-shield"/></svg>目录管理员默认包含你且不可移除；可添加可见范围内的人员，子目录与模板的可见范围随目录同步，文件密级在上传模板时单独设置。</p>
       <footer class="form-actions">
         <button type="button" class="btn" data-action="close-new-folder">取消</button>
         <button type="submit" class="btn btn-primary">创建</button>
@@ -600,8 +598,8 @@
       </div>
       <label class="field"><span>模板名称 <i>*</i></span><span class="input-wrap"><input name="name" type="text" maxlength="60" placeholder="选择文件后自动填充" required></span></label>
       <label class="field"><span>所属目录</span><span class="input-wrap"><select name="folder" id="new-template-folder"></select></span></label>
-      <label class="field"><span>数据密级</span><span class="input-wrap"><select name="level" id="new-template-level"></select></span></label>
-      <p class="form-note" id="new-template-note"><svg class="icon"><use href="#i-shield"/></svg>文件密级不低于所属目录密级，可在其基础上上调；可见范围仍继承所属目录。</p>
+      <label class="field"><span>文件密级</span><span class="input-wrap"><select name="level" id="new-template-level"></select></span></label>
+      <p class="form-note" id="new-template-note"><svg class="icon"><use href="#i-shield"/></svg>文件密级在上传时单独设置，不高于你的账号密级；可见范围仍继承所属目录。</p>
       <footer class="form-actions">
         <button type="button" class="btn" data-action="close-new-template">取消</button>
         <button type="submit" class="btn btn-primary">保存模板</button>
@@ -612,7 +610,7 @@
   <!-- 上传知识库资料 -->
   <dialog class="dialog form-dialog" id="upload-doc-dialog">
     <header class="dialog-head">
-      <div><h2>上传知识库资料</h2><p id="upload-doc-sub">上传资料的密级不能低于所属知识库的密级。</p></div>
+      <div><h2>上传知识库资料</h2><p id="upload-doc-sub">资料上传时单独设置文件密级，客户端按账号密级过滤可见文档。</p></div>
       <button type="button" class="icon-btn" data-action="close-upload-doc" aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button>
     </header>
     <form class="dialog-form" id="upload-doc-form">
@@ -624,8 +622,8 @@
         <span class="drop-file" id="kb-doc-file-name" hidden></span>
       </div>
       <label class="field"><span>所属目录</span><span class="input-wrap"><select name="folder" id="kb-doc-folder"></select></span></label>
-      <label class="field"><span>数据密级</span><span class="input-wrap"><select name="level" id="kb-doc-level"></select></span></label>
-      <p class="form-note" id="kb-doc-level-note"><svg class="icon"><use href="#i-shield"/></svg>文件密级不低于知识库密级，可按资料涉密程度上调。</p>
+      <label class="field"><span>文件密级</span><span class="input-wrap"><select name="level" id="kb-doc-level"></select></span></label>
+      <p class="form-note" id="kb-doc-level-note"><svg class="icon"><use href="#i-shield"/></svg>文件密级独立于知识库设置，可选密级不高于你的账号密级；可见范围仍跟随知识库。</p>
       <footer class="form-actions">
         <button type="button" class="btn" data-action="close-upload-doc">取消</button>
         <button type="submit" class="btn btn-primary">上传资料</button>

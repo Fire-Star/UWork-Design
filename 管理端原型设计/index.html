@@ -193,9 +193,9 @@
       <label class="field"><span>名称 <i>*</i></span><span class="input-wrap"><input name="name" type="text" maxlength="80" placeholder="默认使用文件名"></span></label>
       <div class="field-row">
         <label class="field" id="upload-folder-field"><span id="upload-folder-label">所属目录</span><span class="input-wrap"><select name="folder" id="upload-folder"></select></span></label>
-        <label class="field" id="upload-level-field"><span>数据密级</span><span class="input-wrap"><select name="level" id="upload-level"></select></span></label>
+        <label class="field" id="upload-level-field"><span>文件密级</span><span class="input-wrap"><select name="level" id="upload-level"></select></span></label>
       </div>
-      <p class="form-note" id="upload-note"><svg class="icon"><use href="#i-shield"/></svg>上传后将继承所选密级，客户端仅对符合密级要求的用户展示。</p>
+      <p class="form-note" id="upload-note"><svg class="icon"><use href="#i-shield"/></svg>文件密级在上传时单独设置，客户端仅对符合密级要求的用户展示。</p>
       <p class="form-error" id="upload-error" role="alert" hidden></p>
       <footer class="dialog-foot">
         <span class="form-hint" id="upload-hint">上传后可在右侧文档列表查看</span>
@@ -247,7 +247,7 @@
         <input type="checkbox" id="govern-graph" checked>
         <span class="gov-option-copy"><b>知识图谱</b><small>抽取实体与关系，构建知识图谱，提升关联召回效果</small></span>
       </label>
-      <p class="form-note"><svg class="icon"><use href="#i-info"/></svg>治理完成后可在文档列表点击「已治理 · N 个切片」查看切块预览。</p>
+      <p class="form-note"><svg class="icon"><use href="#i-info"/></svg>治理完成后可在文档列表点击「已治理 · N 个切片」或「查看切片」查看切片预览。</p>
     </div>
     <footer class="dialog-foot">
       <span class="form-hint">治理过程约需数秒，原型为模拟执行</span>
@@ -258,10 +258,10 @@
     </footer>
   </dialog>
 
-  <!-- 切块预览弹窗 -->
+  <!-- 切片预览弹窗 -->
   <dialog class="dialog wide-dialog" id="chunk-dialog">
     <div class="dialog-head">
-      <div><h2 id="chunk-title">切块预览</h2><p id="chunk-sub"></p></div>
+      <div><h2 id="chunk-title">切片预览</h2><p id="chunk-sub"></p></div>
       <button type="button" class="icon-btn" data-action="close-chunks" aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button>
     </div>
     <div class="chunk-meta" id="chunk-meta"></div>
